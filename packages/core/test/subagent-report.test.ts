@@ -1173,7 +1173,7 @@ describe("SubagentReport under subagent_join", () => {
         store,
         jobs,
         inbox,
-        wake: () => Effect.void,
+        poke: () => Effect.void,
         draining: Effect.succeed(new Set()),
         active: Effect.succeed(new Set()),
         isActive: () => Effect.succeed(false),
@@ -1233,7 +1233,7 @@ describe("SubagentReport under subagent_join", () => {
           unacknowledgedBackground: jobs.unacknowledgedBackground,
         },
         inbox,
-        wake: () => Effect.void,
+        poke: () => Effect.void,
         draining: Effect.succeed(new Set()),
         active: Effect.succeed(new Set()),
         isActive: () => Effect.succeed(false),
@@ -1371,7 +1371,7 @@ describe("SubagentReport outbox", () => {
         inbox,
         draining: Effect.succeed(new Set([grandchild])),
         isActive: () => Effect.succeed(false),
-        wake: (sessionID) => Effect.sync(() => void wakes.push(sessionID)),
+        poke: (sessionID) => Effect.sync(() => void wakes.push(sessionID)),
       })
       const job = yield* jobs.start({
         id: child,
@@ -1468,7 +1468,7 @@ describe("SubagentReport outbox", () => {
         inbox,
         draining: Effect.succeed(new Set()),
         isActive: () => Effect.succeed(false),
-        wake: () => Effect.void,
+        poke: () => Effect.void,
       })
 
       for (const afterCommit of [false, true]) {
