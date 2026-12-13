@@ -46,6 +46,7 @@ The last published release is `2.5.1`. Breaking changes since `2.5.1` are marked
 
 ### Fixed
 
+- **Google Interactions consecutive user messages:** merged adjacent user messages into one `user_input` step separated by a blank line, so a prompt retried after a failed turn is no longer fused with the previous prompt server-side (`1+1` sent twice reached the model as `1+11+1`).
 - Enable prompt cache breakpoints for Claude on Microsoft Foundry through Azure Messages.
 - Default Responses image detail to `auto` for user messages and tool results so strict providers accept them.
 - **Open Responses:** the shared parser now streams raw reasoning as `response.reasoning_text.delta` events arrive instead of waiting for `response.reasoning_text.done`.
