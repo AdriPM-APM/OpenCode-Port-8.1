@@ -91,7 +91,7 @@ export function sessionHasOpenTab(tabs: Tab[], server: ServerConnection.Key, ses
   return sessionIDHasOpenTab(tabs, server, session.id)
 }
 
-export function findSessionTab(tabs: Tab[], server: ServerConnection.Key, sessionID: string) {
+export function findSessionTab(tabs: readonly Tab[], server: ServerConnection.Key, sessionID: string) {
   return tabs.find(
     (tab) =>
       tab.type === "session" &&
