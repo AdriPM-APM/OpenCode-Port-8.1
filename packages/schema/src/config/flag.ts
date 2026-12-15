@@ -24,6 +24,8 @@ export const registry = {
     "Offer the wait tool for background jobs. Requires full Code Mode and explicit opt-in on every channel.",
   codemode_repl:
     "Keep Code Mode top-level declarations alive across execute calls within a session, persisted to SQLite with lazy unloading of cold bindings. Requires full_codemode.",
+  codemode_tool_results:
+    "Store bounded previews of nested Code Mode tool results for transcript disclosure, without adding them to model-facing call summaries.",
   codemode_shell_timeout:
     "Give the shell tool in Code Mode a `timeout` (default 10 minutes, max 2 hours) that stops the command and returns its output so far with `timedOut: true`, instead of letting it run until it exits.",
   codemode_agents:
