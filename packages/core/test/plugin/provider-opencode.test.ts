@@ -978,6 +978,102 @@ describe("OpencodePlugin", () => {
     ),
   )
 
+  it.effect("force-refreshes an OAuth credential rejected by Console inference", () =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const state = { refreshes: 0, configAuth: [] as (string | null)[] }
+        const server = Bun.serve({
+          port: 0,
+          fetch: (request) => {
+            const path = new URL(request.url).pathname
+            if (path === "/auth/device/token") {
+              state.refreshes++
+              return Response.json({
+                access_token: "refreshed-access",
+                refresh_token: "refreshed-refresh",
+                expires_in: 3600,
+              })
+            }
+            if (path === "/api/v2/config") {
+              state.configAuth.push(request.headers.get("authorization"))
+              return Response.json({ providers: {} })
+            }
+            return new Response(null, { status: 404 })
+          },
+        })
+        return { server, state }
+      }),
+      ({ server, state }) =>
+        Effect.gen(function* () {
+          const credentials = yield* Credential.Service
+          const integrations = yield* Integration.Service
+          const hooks = yield* PluginHooks.Service
+          const connection = yield* credentials.create({
+            integrationID: Integration.ID.make("opencode"),
+            value: Credential.OAuth.make({
+              type: "oauth",
+              methodID: Integration.MethodID.make("device"),
+              access: "rejected-access",
+              refresh: "old-refresh",
+              expires: Number.MAX_SAFE_INTEGER,
+              metadata: { server: server.url.origin, orgID: "org_a", orgName: "Acme" },
+            }),
+          })
+          yield* addPlugin().pipe(inProcess(server))
+          yield* drain
+          expect(state.refreshes).toBe(0)
+          expect(state.configAuth).toEqual(["Bearer rejected-access"])
+
+          const respond = (status: number, access = "rejected-access") =>
+            hooks
+              .trigger("session", "http.response", {
+                sessionID: Session.ID.make("ses_console"),
+                agent: Agent.ID.make("build"),
+                model: Model.Ref.make({ providerID: Provider.ID.opencode, id: Model.ID.make("model") }),
+                kind: "primary",
+                request: new Request("https://inference.example/v1/responses", {
+                  headers: { authorization: `Bearer ${access}` },
+                }),
+                response: Response.json({ error: { message: "Denied" } }, { status }),
+              })
+              .pipe(inProcess(server))
+
+          // Policy 403s are not evidence that the OAuth token is stale; repeated ones must not refresh it.
+          for (let index = 0; index < 5; index++) {
+            yield* TestClock.adjust("31 seconds")
+            yield* respond(403)
+            yield* drain
+          }
+          expect(state.refreshes).toBe(0)
+          expect((yield* credentials.get(connection.id))?.value).toMatchObject({ access: "rejected-access" })
+
+          yield* respond(401)
+          yield* drain
+          expect(state.refreshes).toBe(1)
+          expect((yield* credentials.get(connection.id))?.value).toMatchObject({
+            access: "refreshed-access",
+            refresh: "refreshed-refresh",
+          })
+          expect(
+            yield* integrations.connection.resolve({
+              type: "credential",
+              id: connection.id,
+              label: connection.label,
+              method: "oauth",
+            }),
+          ).toMatchObject({ access: "refreshed-access", refresh: "refreshed-refresh" })
+          expect(state.refreshes).toBe(1)
+
+          // A stale in-flight request carrying the old token must not mark the refreshed token rejected.
+          yield* TestClock.adjust("31 seconds")
+          yield* respond(401, "rejected-access")
+          yield* drain
+          expect(state.refreshes).toBe(1)
+        }),
+      ({ server }) => Effect.promise(() => server.stop(true)),
+    ),
+  )
+
   it.effect("explains rejected Console inference from at most one config check per 30 seconds", () =>
     Effect.acquireUseRelease(
       Effect.sync(() => {

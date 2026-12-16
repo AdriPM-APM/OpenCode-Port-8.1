@@ -824,10 +824,30 @@ const layer = Layer.effect(
           const credential = yield* credentials.get(connection.id)
           if (!credential) return undefined
           if (credential.value.type !== "oauth") return credential.value
+          const rejectedAccess = yield* credentials.rejectedAccess(credential.id)
+          if (rejectedAccess !== undefined && rejectedAccess !== credential.value.access)
+            yield* credentials.clearRejected(credential.id)
+          const forced = rejectedAccess === credential.value.access
           const refresh = implementationFor(credential.integrationID, credential.value.methodID)?.refresh
-          if (!refresh || !Credential.expiring(credential.value, yield* Clock.currentTimeMillis))
+          if (!refresh || (!forced && !Credential.expiring(credential.value, yield* Clock.currentTimeMillis)))
             return credential.value
-          return yield* authorize(credentials.refresh(credential.id, { stale: Credential.expiring, refresh }))
+          return yield* authorize(
+            credentials.refresh(credential.id, {
+              stale: (current, now) => rejectedAccess === current.access || Credential.expiring(current, now),
+              refresh: (current) =>
+                refresh(current).pipe(
+                  Effect.tap((next) =>
+                    credentials
+                      .rejectedAccess(credential.id)
+                      .pipe(
+                        Effect.flatMap((rejected) =>
+                          rejected !== next.access ? credentials.clearRejected(credential.id) : Effect.void,
+                        ),
+                      ),
+                  ),
+                ),
+            }),
+          )
         }),
         key: Effect.fn("Integration.connection.key")(function* (input) {
           const method = state
@@ -886,6 +906,7 @@ const layer = Layer.effect(
               ),
             )
           yield* credentials.remove(credentialID)
+          yield* credentials.clearRejected(credentialID)
         }),
         status: Effect.fn("Integration.connection.status")(function* (input) {
           const key = statusKey(input.integrationID, input.connection)
