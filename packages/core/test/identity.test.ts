@@ -540,6 +540,7 @@ describe("Identity", () => {
       yield* Effect.addFinalizer(() => Effect.promise(() => idp.server.stop(true)))
       yield* configure(oidc(idp.issuer, { token: "id" }))
       const identities = yield* Identity.Service
+      const claims = (token: string) => JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString())
 
       const bus = yield* Bus.Service
       const updates = new Array<unknown>()
@@ -556,14 +557,26 @@ describe("Identity", () => {
         "The sign-in expired. Sign in to Acme SSO in /connect.",
       )
       expect(idp.state.tokens.at(-1)?.get("grant_type")).toBe("refresh_token")
-      // Open clients learn that the connection now needs a new sign-in, and the refresh token is not tried again.
+      // Open clients learn that the connection now needs a new sign-in, while the tokens stay to retry.
       expect(updates).toEqual([{ integrationID: acme, credentialID: selected.id }])
       expect(yield* connections(acmeAI)).toMatchObject([
         { id: selected.id, status: { status: "needs_auth", message: "The sign-in expired" } },
       ])
-      const tokens = idp.state.tokens.length
-      expect(yield* failure(identities.token("acme"))).toContain("The sign-in expired")
-      expect(idp.state.tokens).toHaveLength(tokens)
+      const after = yield* saved()
+      expect(after.id).toBe(selected.id)
+      expect(after.value).toMatchObject({
+        access: selected.value.access,
+        refresh: selected.value.refresh,
+        metadata: { rejected: true },
+      })
+
+      updates.length = 0
+      idp.state.idExpiresIn = 3600
+      idp.state.idOnRefresh = true
+      expect(claims(yield* identities.token("acme"))).toMatchObject({ sub: "user", n: 3 })
+      expect(idp.state.tokens.at(-1)?.get("grant_type")).toBe("refresh_token")
+      expect(updates).toEqual([{ integrationID: acme, credentialID: selected.id }])
+      expect((yield* connections(acmeAI))[0]).not.toHaveProperty("status")
     }),
   )
 
@@ -607,40 +620,55 @@ describe("Identity", () => {
     }),
   )
 
-  it.live("keeps one sign-in per identity, and a refused one stays until a new sign-in replaces it", () =>
+  it.live("keeps one sign-in per identity and retries a refused refresh after the provider recovers", () =>
     Effect.gen(function* () {
       const idp = identityProvider()
       yield* Effect.addFinalizer(() => Effect.promise(() => idp.server.stop(true)))
       yield* configure(oidc(idp.issuer))
       const identities = yield* Identity.Service
       const credentials = yield* Credential.Service
+      const bus = yield* Bus.Service
+      const updates = new Array<unknown>()
+      yield* bus.listen((event) =>
+        Effect.sync(() => (event.type === Credential.Event.Updated.type ? updates.push(event.data) : undefined)),
+      )
 
       // Signing in again replaces the sign-in rather than adding an account.
       yield* signIn()
       yield* signIn()
       expect(yield* credentials.list(acme)).toHaveLength(1)
       const selected = yield* saved()
+      updates.length = 0
 
       yield* expire()
       idp.state.refresh = "reject"
       expect(yield* failure(identities.token("acme"))).toContain(
         "The sign-in expired. Sign in to Acme SSO in /connect.",
       )
-      // Only the refused version is invalidated, in place; providers show it as needing a new sign-in.
-      const after = yield* saved()
-      expect(after.id).toBe(selected.id)
-      expect(after.value).toMatchObject({ access: "", refresh: "", metadata: { rejected: true } })
+      // Open clients learn that the connection now needs a new sign-in, while the tokens stay to retry.
+      expect(updates).toEqual([{ integrationID: acme, credentialID: selected.id }])
       expect(yield* connections(acmeAI)).toMatchObject([
         { id: selected.id, status: { status: "needs_auth", message: "The sign-in expired" } },
       ])
+      const after = yield* saved()
+      expect(after.id).toBe(selected.id)
+      expect(after.value).toMatchObject({
+        access: selected.value.access,
+        refresh: selected.value.refresh,
+        metadata: { rejected: true },
+      })
       const refreshes = idp.state.tokens.filter((body) => body.get("grant_type") === "refresh_token")
       expect(yield* failure(identities.token("acme"))).toContain("The sign-in expired")
-      expect(idp.state.tokens.filter((body) => body.get("grant_type") === "refresh_token")).toEqual(refreshes)
+      expect(idp.state.tokens.filter((body) => body.get("grant_type") === "refresh_token")).toHaveLength(
+        refreshes.length + 1,
+      )
+      expect(updates).toEqual([{ integrationID: acme, credentialID: selected.id }])
 
+      updates.length = 0
       idp.state.refresh = "issue"
-      yield* signIn()
-      expect(yield* credentials.list(acme)).toHaveLength(1)
       expect(yield* identities.token("acme")).toBe("access-3")
+      expect(yield* credentials.list(acme)).toHaveLength(1)
+      expect(updates).toEqual([{ integrationID: acme, credentialID: selected.id }])
       expect((yield* connections(acmeAI))[0]).not.toHaveProperty("status")
     }),
   )
