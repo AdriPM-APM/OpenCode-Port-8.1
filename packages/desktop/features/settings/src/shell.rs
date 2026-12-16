@@ -32,6 +32,7 @@ pub fn groups(s: &dyn SettingsHost) -> Vec<Vec<Page>> {
         server.push(Page::Secrets);
     }
     server.extend([Page::Extensions, Page::Projects, Page::Worktrees, Page::Servers]);
+    if s.database_tab().visible() { server.push(Page::Database); }
     let mut plugins = Vec::new();
     let mut last = Vec::new();
     for p in s.plugin_pages() {
@@ -245,7 +246,7 @@ fn nav_region_inputs(s: &dyn SettingsHost, p: &Pal, width: f32, height: f32) -> 
         ),
         s.is_settings_window(),
         &pages.page,
-        s.settings().model_roles(),
+        (s.settings().model_roles(), s.database_tab()),
         s.env_secrets_flag(&pages.server.key),
         pages::servers::count(s) > 1,
     )
@@ -345,7 +346,11 @@ fn drag_nav_item(host: &mut dyn SettingsHost, to: &Page, d: &Drag, tx: &mut Tx) 
 }
 
 fn nav_item<H: SettingsHost + 'static>(s: &H, p: &Pal, page: &Page) -> El {
-    let on = &s.settings_pages().page == page;
+    let on = if s.settings_pages().page == Page::Database {
+        &pages::resolved_page(s) == page
+    } else {
+        &s.settings_pages().page == page
+    };
     let ink = if on { p.text } else { p.muted };
     let label = label(s, page);
     let to = page.clone();
@@ -410,7 +415,7 @@ fn back_button<H: SettingsHost + 'static>(p: &Pal, project: bool) -> El {
 
 fn build_narrow_menu(s: &dyn SettingsHost) -> Menu {
     let groups = groups(s);
-    let selected = s.settings_pages().page.id().to_owned();
+    let selected = pages::resolved_page(s).id().to_owned();
     let rows = groups.iter().map(|g| g.len() + 1).sum::<usize>() as f32;
     let mut menu = Menu::new(t!("command.category.settings")).align(rune::Align::End).gap(8.0).rows_before_scroll(rows);
     for (g, group) in groups.iter().enumerate() {
@@ -432,7 +437,7 @@ fn pick_narrow_page(host: &mut dyn SettingsHost, picked: Option<&str>, tx: &mut 
 fn narrow_bar<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, inset: f32) -> El {
     let is_project = matches!(s.settings_pages().page, Page::Project(..));
     let show_back = is_project || !s.is_settings_window();
-    let current = label(s, &s.settings_pages().page);
+    let current = label(s, &pages::resolved_page(s));
     let trigger = row()
         .key("settings-mobile-menu")
         .role("button")

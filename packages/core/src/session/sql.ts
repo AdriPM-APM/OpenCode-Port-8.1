@@ -1,3 +1,4 @@
+import { HistoryCodec } from "./history-codec.js"
 import { blob, sqliteTable, text, integer, index, primaryKey, real, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { sql } from "drizzle-orm"
 import { directoryColumn, pathColumn } from "../database/path.js"
@@ -97,7 +98,7 @@ export const SessionMessageTable = sqliteTable(
     type: text().$type<SessionMessage.Type>().notNull(),
     seq: integer().notNull(),
     ...Timestamps,
-    data: text({ mode: "json" }).notNull().$type<SessionMessageData>(),
+    data: HistoryCodec.column(true).notNull().$type<SessionMessageData>(),
   },
   (table) => [
     uniqueIndex("session_message_session_seq_idx").on(table.session_id, table.seq),
@@ -122,7 +123,7 @@ export const SessionPartTable = sqliteTable(
     type: text().$type<SessionMessage.AssistantContent["type"]>().notNull(),
     call_id: text(),
     ...Timestamps,
-    data: text({ mode: "json" }).notNull().$type<SessionPartData>(),
+    data: HistoryCodec.column(false).notNull().$type<SessionPartData>(),
   },
   (table) => [
     primaryKey({ columns: [table.message_id, table.ordinal] }),

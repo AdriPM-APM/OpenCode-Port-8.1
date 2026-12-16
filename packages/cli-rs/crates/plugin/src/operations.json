@@ -204,6 +204,8 @@
 "debug.location.list":{"method":"GET","path":"/api/debug/location","fields":[],"body":null,"reply":"json"},
 "debug.location.evict":{"method":"DELETE","path":"/api/debug/location","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"empty"},
 "experimental.migration.v1.status":{"method":"GET","path":"/api/experimental/migration/v1","fields":[],"body":null,"reply":"json"},
+"experimental.history.status":{"method":"GET","path":"/api/experimental/history","fields":[],"body":null,"reply":"json"},
+"experimental.history.change":{"method":"POST","path":"/api/experimental/history","fields":[["action","payload",false,null]],"body":"object","reply":"json"},
 "websearch.providers":{"method":"GET","path":"/api/websearch/provider","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},
 "websearch.query":{"method":"POST","path":"/api/websearch","fields":[["location","query",true,"{ directory: string? }?"],["query","payload",false,null],["providerID","payload",true,null]],"body":"object","reply":"json"},
 "experimental.usage.limits":{"method":"GET","path":"/api/experimental/usage/limits","fields":[["location","query",true,"{ directory: string? }?"]],"body":null,"reply":"json"},

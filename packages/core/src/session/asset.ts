@@ -1026,7 +1026,7 @@ function localFile(uri: string, directory: string) {
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
-const fileContent = (data: SQLiteColumn) => sql`instr(${data}, '"type":"file"')`
+const fileContent = (data: SQLiteColumn) => sql`(instr(${data}, '"type":"file"') or instr(${data}, '"asset":true'))`
 // Direct calls use name; Code Mode keeps nested calls in metadata.toolCalls with a tool field.
 const writeCall = (data: SQLiteColumn) => sql`(instr(${data}, '"name":"write"') or instr(${data}, '"tool":"write"'))`
 const readCall = (data: SQLiteColumn) => sql`(instr(${data}, '"name":"read"') or instr(${data}, '"tool":"read"'))`

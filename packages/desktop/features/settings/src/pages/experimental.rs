@@ -111,7 +111,22 @@ pub const PREFERENCES: &[PreferenceRow] = &[
 ];
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
-    let rows = preferences::render_rows(s, p, PREFERENCES);
+    let mut rows = preferences::render_rows(s, p, PREFERENCES);
+    if matches!(s.database_tab(), crate::DatabaseTab::Offered | crate::DatabaseTab::Visible) {
+        let description = if s.database_tab().visible() && !s.settings().database_tab {
+            "Database stays visible until compression is off and history has been decompressed."
+        } else {
+            "Show the Database tab in Settings. You can turn on history compression there."
+        };
+        let toggle = crate::switch(p, "database-switch", s.settings().database_tab)
+            .on_press(|s: &mut H| change_settings(s, |x| x.database_tab = !x.database_tab));
+        rows.insert(0, ("database-management", crate::setting(p, "database-management", "Database management", description, toggle)));
+    }
+    if s.database_tab() == crate::DatabaseTab::Unavailable {
+        let retry = opencode_ui::widgets::button("Retry", rune_kit::ButtonVariant::Neutral)
+            .on_press(|s: &mut H| s.refresh_database()).build(&opencode_ui::palette::kit(p));
+        rows.insert(0, ("database-unavailable", crate::setting(p, "database-unavailable", "Database unavailable", "Check the local server version.", retry)));
+    }
     let developer = s.developer_section(p).map(|section| super::revealable(s, p, "record-glitches", 0.0, section));
     let body = col()
         .w_full()

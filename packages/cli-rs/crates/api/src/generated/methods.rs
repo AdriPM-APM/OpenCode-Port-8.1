@@ -285,6 +285,14 @@ impl Client {
         json,
         ExperimentalMigrationV1StatusOutput
     );
+    endpoint!(
+        " `GET /api/experimental/history` (`status`)",
+        experimental_history_status,
+        experimental_history_status_call,
+        json,
+        ExperimentalHistoryStatusOutput
+    );
+    endpoint!(" `POST /api/experimental/history` (`change`)", experimental_history_change, experimental_history_change_call, json, ExperimentalHistoryChangeOutput, input: ExperimentalHistoryChangeInput);
     endpoint!(" `GET /api/websearch/provider` (`providers`)", websearch_providers, websearch_providers_call, json, WebsearchProvidersOutput, input: WebsearchProvidersInput);
     endpoint!(" `POST /api/websearch` (`query`)", websearch_query, websearch_query_call, json, WebsearchQueryOutput, input: WebsearchQueryInput);
     endpoint!(" `GET /api/experimental/usage/limits` (`limits`)", experimental_usage_limits, experimental_usage_limits_call, json, ExperimentalUsageLimitsOutput, input: ExperimentalUsageLimitsInput);

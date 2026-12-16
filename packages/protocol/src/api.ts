@@ -1,3 +1,4 @@
+import { HistoryGroup } from "./groups/history.js"
 import { Context } from "effect"
 import { HttpApi, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/http-api"
 import { SchemaErrorMiddleware } from "./middleware/schema-error.js"
@@ -98,6 +99,7 @@ type ApiGroups<
 > =
   | typeof ServerGroup
   | typeof DebugGroup
+  | typeof HistoryGroup
   | typeof MigrationGroup
   | typeof WorktreeGroup
   | typeof GenerateGroup
@@ -196,6 +198,7 @@ const makeApiFromGroup = <
     .add(VcsGroup.middleware(locationMiddleware))
     .add(DebugGroup)
     .add(MigrationGroup)
+    .add(HistoryGroup)
     .add(WebSearchGroup.middleware(locationMiddleware))
     .add(UsageGroup.middleware(locationMiddleware))
     .add(FlagGroup.middleware(locationMiddleware))

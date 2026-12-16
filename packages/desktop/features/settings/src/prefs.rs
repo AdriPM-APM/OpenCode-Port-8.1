@@ -266,6 +266,11 @@ pub fn question_composer_available() -> bool {
 }
 
 impl crate::Settings {
+    /// Where tabs sit under the prototype's Tabs mode (`tabPosition`), preserved while List forces side tabs.
+    pub fn tab_position(&self) -> crate::TabLayout {
+        if self.tab_layout == crate::TabLayout::Horizontal { crate::TabLayout::Horizontal } else { crate::TabLayout::Vertical }
+    }
+
     /// Experimental › New question UI (`general.questionComposer`, `opencode#68047`): offered in
     /// every build, defaulting to `default` when unset.
     pub fn question_composer_with_default(&self, default: bool) -> bool {

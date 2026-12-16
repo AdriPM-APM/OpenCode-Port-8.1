@@ -2514,6 +2514,19 @@ pub fn experimental_migration_v1_status() -> Call<ExperimentalMigrationV1StatusO
     Call::new("GET", "/api/experimental/migration/v1".to_owned(), Reply::Json, 200, &[400, 401])
 }
 
+/// `GET /api/experimental/history` (`status`)
+pub fn experimental_history_status() -> Call<ExperimentalHistoryStatusOutput> {
+    Call::new("GET", "/api/experimental/history".to_owned(), Reply::Json, 200, &[400, 401, 503])
+}
+
+/// `POST /api/experimental/history` (`change`)
+pub fn experimental_history_change(input: &ExperimentalHistoryChangeInput) -> Call<ExperimentalHistoryChangeOutput> {
+    let mut call = Call::new("POST", "/api/experimental/history".to_owned(), Reply::Json, 200, &[400, 401, 503]);
+    call.object();
+    call.field("action", &input.action);
+    call
+}
+
 /// `GET /api/websearch/provider` (`providers`)
 pub fn websearch_providers(input: &WebsearchProvidersInput) -> Call<WebsearchProvidersOutput> {
     let mut call = Call::new("GET", "/api/websearch/provider".to_owned(), Reply::Json, 200, &[400, 401, 404, 503]);
@@ -3855,6 +3868,10 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             )
         }
         "experimental.migration.v1.status" => Some((|| Ok(experimental_migration_v1_status().cast()))()),
+        "experimental.history.status" => Some((|| Ok(experimental_history_status().cast()))()),
+        "experimental.history.change" => Some((|| {
+            Ok(experimental_history_change(&ExperimentalHistoryChangeInput { action: field(input, "action")? }).cast())
+        })()),
         "websearch.providers" => {
             Some((|| Ok(websearch_providers(&WebsearchProvidersInput { location: field(input, "location")? }).cast()))())
         }

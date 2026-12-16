@@ -1493,6 +1493,7 @@ declare module "opencode:plugin" {
       opencode_api?: boolean
       idle_compaction?: boolean
       compaction_jobs?: boolean
+      history_storage?: boolean
       sqlite_fts?: boolean
       portkey?: boolean
       bifrost?: boolean
@@ -2241,6 +2242,22 @@ declare module "opencode:plugin" {
   export type GenerateVideoRunning = {
     id: GenerateVideoID
     status: "running"
+  }
+
+  export type HistoryStorageStatus = {
+    available: boolean
+    phase: "off" | "packing" | "ready" | "restoring" | "paused" | "failed"
+    direction: "pack" | "restore"
+    revision: number
+    scanned: number
+    total: number
+    changed: number
+    errors: number
+    before: number
+    after: number
+    elapsed: number
+    file: number
+    free: number
   }
 
   export type InstallationUpdateAvailable = _Event1<"installation.update-available", {
@@ -5203,6 +5220,12 @@ declare module "opencode:plugin" {
             id: string
           }) => Promise<GenerateVideoJob>
         }
+      }
+      history: {
+        change: (input: {
+          action: "enable" | "disable" | "pause" | "resume" | "restore"
+        }) => Promise<HistoryStorageStatus>
+        status: (input?: {}) => Promise<HistoryStorageStatus>
       }
       integration: {
         wellknown: {

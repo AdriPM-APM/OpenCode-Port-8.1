@@ -10,6 +10,20 @@ use rune::Chord;
 use super::build_version;
 use crate::pages;
 
+/// The local server can keep recovery available even when the experiment is hidden.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DatabaseTab {
+    Hidden,
+    Unavailable,
+    Offered,
+    Visible,
+    Recovery,
+}
+
+impl DatabaseTab {
+    pub fn visible(self) -> bool { matches!(self, Self::Visible | Self::Recovery) }
+}
+
 /// One connected or available provider row in Settings › Providers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProviderRow {

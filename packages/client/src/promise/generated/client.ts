@@ -394,6 +394,9 @@ import type {
   DebugLocationEvictInput,
   DebugLocationEvictOutput,
   ExperimentalMigrationV1StatusOutput,
+  ExperimentalHistoryStatusOutput,
+  ExperimentalHistoryChangeInput,
+  ExperimentalHistoryChangeOutput,
   WebsearchProvidersInput,
   WebsearchProvidersOutput,
   WebsearchQueryInput,
@@ -2424,6 +2427,31 @@ export function make(options: ClientOptions) {
               requestOptions,
             ),
         },
+      },
+      history: {
+        status: (requestOptions?: RequestOptions) =>
+          request<ExperimentalHistoryStatusOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/history`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        change: (input: ExperimentalHistoryChangeInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalHistoryChangeOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/history`,
+              body: { action: input["action"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 503],
+              empty: false,
+            },
+            requestOptions,
+          ),
       },
       usage: {
         limits: (input?: ExperimentalUsageLimitsInput, requestOptions?: RequestOptions) =>
