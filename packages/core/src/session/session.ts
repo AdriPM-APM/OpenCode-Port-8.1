@@ -160,7 +160,11 @@ export const make = Effect.fn("Session.make")(function* () {
     sessionID: SessionSchema.ID,
     inboxID: SessionMessage.ID,
   ) {
-    yield* mutatePending(sessionID, inboxID, admission.steer)
+    yield* mutatePending(sessionID, inboxID, (input) =>
+      admission.steer(input, {
+        commit: () => SessionInbox.armWake(database.db, sessionID, inboxID),
+      }),
+    )
     yield* execution.wake(sessionID)
   }, Effect.uninterruptible)
   const queueInbox = Effect.fn("Session.queueInbox")(
@@ -188,11 +192,16 @@ export const make = Effect.fn("Session.make")(function* () {
               const item = yield* restore(SessionPrompt.prepare({ session, messageID, input }))
               // Commit a staged revert only after preparation succeeds, before admitting new work.
               if (session.revert) yield* SessionRevert.commit(bus, session)
-              return yield* admission.admit({
-                id: messageID,
-                sessionID: session.id,
-                item,
-              })
+              return yield* admission.admit(
+                {
+                  id: messageID,
+                  sessionID: session.id,
+                  item,
+                },
+                input.resume === false
+                  ? undefined
+                  : { commit: () => SessionInbox.armWake(database.db, session.id, messageID) },
+              )
             }).pipe(
               instances.provide(session),
               Effect.provideService(Database.Service, database),
@@ -201,7 +210,11 @@ export const make = Effect.fn("Session.make")(function* () {
           }).pipe(
             Effect.catchTag("SessionInbox.LifecycleConflict", () => new PromptConflictError({ sessionID, messageID })),
           )
-          if (input.resume !== false) yield* execution.wake(sessionID)
+          if (input.resume !== false) {
+            // A reconcile retry may upgrade an admitted-only prompt, so arm its durable wake again.
+            yield* SessionInbox.armWake(database.db, sessionID, admitted.id)
+            yield* execution.wake(sessionID)
+          }
           // Checkpoint an accepted handoff before observing cancellation. Prompt preparation above stays interruptible.
           if (onAccepted) yield* onAccepted
           return admitted

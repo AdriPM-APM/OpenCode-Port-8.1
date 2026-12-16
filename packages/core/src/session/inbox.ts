@@ -32,6 +32,14 @@ import { SessionHistory } from "./history.js"
 
 type DatabaseService = Database.Interface["db"]
 
+export const armWake = (db: DatabaseService, sessionID: SessionSchema.ID, id: SessionMessage.ID) =>
+  db
+    .update(SessionInboxTable)
+    .set({ wake_on_restart: true })
+    .where(and(eq(SessionInboxTable.id, id), eq(SessionInboxTable.session_id, sessionID)))
+    .run()
+    .pipe(Effect.orDie, Effect.asVoid)
+
 export const retireWakes = (db: DatabaseService, sessionID: SessionSchema.ID, throughSeq?: number) =>
   db
     .update(SessionInboxTable)
@@ -190,19 +198,26 @@ export const make = Effect.fn("SessionInbox.make")(function* () {
     return existing
   })
 
-  const admit = Effect.fn("SessionInbox.admit")(function* <Type extends Item["type"]>(request: {
-    readonly id: SessionMessage.ID
-    readonly sessionID: SessionSchema.ID
-    readonly item: Item & { readonly type: Type }
-  }) {
+  const admit = Effect.fn("SessionInbox.admit")(function* <Type extends Item["type"]>(
+    request: {
+      readonly id: SessionMessage.ID
+      readonly sessionID: SessionSchema.ID
+      readonly item: Item & { readonly type: Type }
+    },
+    options?: Pick<Bus.PublishOptions, "commit">,
+  ) {
     const existing = yield* reconcile({ ...request, type: request.item.type, delivery: request.item.delivery })
     if (existing !== undefined) return existing
     const admitted = yield* bus
-      .publish(SessionEvent.InboxEnqueued, {
-        inboxID: request.id,
-        sessionID: request.sessionID,
-        item: request.item,
-      })
+      .publish(
+        SessionEvent.InboxEnqueued,
+        {
+          inboxID: request.id,
+          sessionID: request.sessionID,
+          item: request.item,
+        },
+        options,
+      )
       .pipe(
         Effect.map((event) =>
           Info.make({
@@ -272,14 +287,21 @@ export const make = Effect.fn("SessionInbox.make")(function* () {
     ),
   )
 
-  const steer = Effect.fn("SessionInbox.steer")((input: PendingRef) =>
+  const steer = Effect.fn("SessionInbox.steer")((
+    input: PendingRef,
+    options?: Pick<Bus.PublishOptions, "commit">,
+  ) =>
     publishMutation(
       input,
-      bus.publish(SessionEvent.InboxDeliveryChanged, {
-        sessionID: input.sessionID,
-        inboxID: input.id,
-        delivery: "steer",
-      }),
+      bus.publish(
+        SessionEvent.InboxDeliveryChanged,
+        {
+          sessionID: input.sessionID,
+          inboxID: input.id,
+          delivery: "steer",
+        },
+        options,
+      ),
     ),
   )
 
