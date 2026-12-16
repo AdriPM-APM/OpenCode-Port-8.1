@@ -58,7 +58,7 @@ export interface Interface {
   /** Rechecks a held subagent report after blocking work settles or is cancelled. */
   readonly recheckSubagent?: (
     sessionID: SessionSchema.ID,
-    wake?: (sessionID: SessionSchema.ID) => Effect.Effect<void>,
+    options?: { readonly poke?: boolean },
   ) => Effect.Effect<void>
   /** Restores held-report bookkeeping for a rehydrated unclaimed subagent row after restart. */
   readonly restoreHeldSubagent?: (sessionID: SessionSchema.ID, afterSeq?: number) => Effect.Effect<void>
@@ -379,8 +379,8 @@ export const layer = Layer.effect(
       wake: coordinator.wake,
       poke: coordinator.poke,
       awaitIdle: coordinator.awaitIdle,
-      recheckSubagent: (sessionID, wake) =>
-        subagentReport.recheck(sessionID, wake).pipe(
+      recheckSubagent: (sessionID, options) =>
+        subagentReport.recheck(sessionID, options).pipe(
           Effect.catchCause((cause) =>
             Cause.hasInterruptsOnly(cause)
               ? Effect.failCause(cause)
