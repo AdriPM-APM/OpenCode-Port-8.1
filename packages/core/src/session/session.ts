@@ -161,7 +161,7 @@ export const make = Effect.fn("Session.make")(function* () {
     inboxID: SessionMessage.ID,
   ) {
     yield* mutatePending(sessionID, inboxID, admission.steer)
-    yield* execution.wake(sessionID)
+    yield* execution.poke(sessionID)
   }, Effect.uninterruptible)
   const queueInbox = Effect.fn("Session.queueInbox")(
     (sessionID: SessionSchema.ID, inboxID: SessionMessage.ID) => mutatePending(sessionID, inboxID, admission.queue),
@@ -192,6 +192,7 @@ export const make = Effect.fn("Session.make")(function* () {
                 id: messageID,
                 sessionID: session.id,
                 item,
+                wake: input.resume === false ? undefined : "input",
               })
             }).pipe(
               instances.provide(session),
@@ -201,7 +202,7 @@ export const make = Effect.fn("Session.make")(function* () {
           }).pipe(
             Effect.catchTag("SessionInbox.LifecycleConflict", () => new PromptConflictError({ sessionID, messageID })),
           )
-          if (input.resume !== false) yield* execution.wake(sessionID)
+          if (input.resume !== false) yield* execution.poke(sessionID)
           // Checkpoint an accepted handoff before observing cancellation. Prompt preparation above stays interruptible.
           if (onAccepted) yield* onAccepted
           return admitted
@@ -297,7 +298,7 @@ export const make = Effect.fn("Session.make")(function* () {
       .pipe(
         Effect.catchTag("SessionInbox.LifecycleConflict", () => new CompactionConflictError({ sessionID, inputID })),
       )
-    yield* execution.wake(sessionID)
+    yield* execution.poke(sessionID)
     return admitted
   })
   const wait = Effect.fn("Session.wait")(function* (sessionID: SessionSchema.ID) {
@@ -309,7 +310,7 @@ export const make = Effect.fn("Session.make")(function* () {
     yield* requireOpen(session)
     yield* execution.resume(sessionID)
   })
-  const admitSynthetic = yield* SessionSynthetic.make(execution.wake)
+  const admitSynthetic = SessionSynthetic.make(store, admission, execution.poke)
   const synthetic = (sessionID: SessionSchema.ID, input: Omit<Parameters<typeof admitSynthetic>[0], "sessionID">) =>
     admitSynthetic({ ...input, sessionID })
   const interrupt = Effect.fn("Session.interrupt")(
@@ -342,7 +343,8 @@ export const make = Effect.fn("Session.make")(function* () {
       Effect.provideService(Instance.Service, instances),
       Effect.provideService(Bus.Service, bus),
     )
-    return yield* execution.wake(sessionID)
+    // Work that arrived while reverted rang a muted doorbell; clearing the revert unmutes it.
+    return yield* execution.poke(sessionID)
   })
   const commit = Effect.fn("Session.revert.commit")(function* (sessionID: SessionSchema.ID) {
     const session = yield* get(sessionID)

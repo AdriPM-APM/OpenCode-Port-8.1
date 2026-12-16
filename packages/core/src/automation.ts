@@ -67,6 +67,7 @@ import { Permission } from "./permission.js"
 import { Plugin } from "./plugin/service.js"
 import { Project } from "./project.js"
 import { Session } from "./session.js"
+import { SessionDoorbell } from "./session/doorbell.js"
 import { SessionExecution } from "./session/execution.js"
 import { SessionMessage } from "./session/message.js"
 import { SessionSchema } from "./session/schema.js"
@@ -760,7 +761,8 @@ const layer = Layer.effect(
             // Only an unchanging timer prompt can be coalesced. Re-wake it in case the first wake was lost.
             const last = record.history.lastMessageID
             if (!event && action.to.session && last && (yield* pending(last))) {
-              if (!target.revert) yield* execution.wake(target.id)
+              yield* SessionDoorbell.ring(db, target.id, "steer")
+              if (!target.revert) yield* execution.poke(target.id)
               return yield* settle(record, run, {
                 ended: yield* Clock.currentTimeMillis,
                 updated: now,
@@ -981,7 +983,8 @@ const layer = Layer.effect(
       return Math.max(0, Math.min(MAX_SLEEP, row.at - (yield* Clock.currentTimeMillis)))
     })
 
-    // A crash between admission and a Session claiming the work can lose the wake. Each automation records only its
+    // A crash between admission and a Session claiming the work can lose the wake. Admission rang the durable doorbell,
+    // so a poke hears it, and a user stop that silenced it since stays silent. Each automation records only its
     // last admission, not earlier pending children. Inbox IDs and metadata supplied by callers are not run receipts.
     const rewake = db
       .selectDistinct({ sessionID: SessionInboxTable.session_id })
@@ -992,7 +995,7 @@ const layer = Layer.effect(
       .all()
       .pipe(
         Effect.orDie,
-        Effect.flatMap((rows) => Effect.forEach(rows, (row) => execution.wake(row.sessionID), { discard: true })),
+        Effect.flatMap((rows) => Effect.forEach(rows, (row) => execution.poke(row.sessionID), { discard: true })),
       )
 
     // Only an active timer has a due time.
