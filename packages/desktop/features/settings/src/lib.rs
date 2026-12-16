@@ -3,7 +3,6 @@
 //! beside a 720 pt column with the open page, the whole screen scrolling under each page's
 //! sticky header. Preferences persist through host-configured storage in Desktop's `settings.v3`
 //! shape where they share a name.
-//!
 //! All state transitions, search indexing, key handlers, job execution, and poll loops operate on
 //! non-generic `&dyn SettingsHost` / `&mut dyn SettingsHost`. Generic bounds appear strictly on
 //! thin `rune::El` view callbacks delegating in one line to non-generic functions.
@@ -704,6 +703,7 @@ pub fn close_settings(host: &mut dyn SettingsHost) {
         }
     }
     pages::theme_picker::dispose(host);
+    pages::font_suggest::dispose(host);
     host.settings_pages_mut().blur_fields();
     if was_open { host.on_overlay_closed(OVERLAY_ID); }
 }
