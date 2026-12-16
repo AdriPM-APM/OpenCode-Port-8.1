@@ -33,6 +33,8 @@ export type Deps = {
   readonly inbox: Inbox
   /** Starts the parent's drain if its doorbell rings; the report's admission already rang it. */
   readonly poke: (sessionID: SessionSchema.ID) => Effect.Effect<void>
+  /** Rings the Session's durable doorbell for its own pending inbox work. */
+  readonly ring?: (sessionID: SessionSchema.ID, scope: SessionInbox.Promotable) => Effect.Effect<void>
   /** Sessions genuinely draining: owned and not stopping, excluding settlement windows. */
   readonly draining: Effect.Effect<ReadonlySet<SessionSchema.ID>>
   /** Non-stopping active executions, including their settlement window; defaults to draining. */
@@ -358,6 +360,10 @@ export const make = (deps: Deps) => {
     }
     const pending = yield* pendingFor(sessionID)
     if (pending.length > 0) {
+      const own = pending.filter((item) => item.sessionID === sessionID)
+      if (own.length === 0) return
+      const scope = own.some((item) => item.delivery === "queue") ? "input" : "steer"
+      if (deps.ring) yield* deps.ring(sessionID, scope)
       yield* (pokeOverride ?? deps.poke)(sessionID)
       return
     }
