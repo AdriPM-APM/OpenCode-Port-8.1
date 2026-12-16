@@ -12,6 +12,7 @@ import { SessionMessage } from "./message.js"
 import type { SessionSchema } from "./schema.js"
 import { Instructions } from "../instructions/index.js"
 import { InstructionState } from "./instruction-state.js"
+import { HistoryPreview } from "./history-preview.js"
 import { SessionBlob } from "./blob.js"
 import { SessionRecentText } from "./recent-text.js"
 import { SessionMessageTable, SessionPartTable } from "./sql.js"
@@ -134,13 +135,29 @@ const latestCompaction = Effect.fnUntraced(function* (
 export const withParts = Effect.fnUntraced(function* (
   db: DatabaseService,
   rows: ReadonlyArray<typeof SessionMessageTable.$inferSelect>,
+  lazy = false,
 ) {
   const assistantIDs = rows.flatMap((row) => (row.type === "assistant" ? [row.id] : []))
   if (assistantIDs.length === 0) return rows
+  // Only settled steps may be projected. A live step can already have finished tools.
+  const settled = lazy
+    ? new Set(
+        rows
+          .filter((row) => row.type === "assistant" && row.data.time && "completed" in row.data.time && row.data.time.completed != null)
+          .map((row) => row.id),
+      )
+    : undefined
   const partsByMessage = new Map<SessionMessage.ID, Array<(typeof SessionPartTable.$inferSelect)["data"]>>()
-  for (const ids of DatabaseBatch.batches(assistantIDs, 1)) {
+  const groups = settled
+    ? [assistantIDs.filter((id) => settled.has(id)), assistantIDs.filter((id) => !settled.has(id))]
+    : [assistantIDs]
+  for (const ids of groups.flatMap((group) => Array.from(DatabaseBatch.batches(group, 1)))) {
     const partRows = yield* db
-      .select()
+      .select(
+        settled?.has(ids[0]!)
+          ? HistoryPreview.parts
+          : { message_id: SessionPartTable.message_id, data: SessionPartTable.data },
+      )
       .from(SessionPartTable)
       .where(inArray(SessionPartTable.message_id, ids))
       .orderBy(asc(SessionPartTable.message_id), asc(SessionPartTable.ordinal))
@@ -192,8 +209,10 @@ const decodeStoredRow = (
 export const decodeMessageRows = Effect.fnUntraced(function* (
   db: DatabaseService,
   rows: ReadonlyArray<typeof SessionMessageTable.$inferSelect>,
+  lazy = false,
 ) {
-  const stored = yield* withParts(db, rows)
+  const merged = yield* withParts(db, rows, lazy)
+  const stored = lazy ? HistoryPreview.annotate(merged) : merged
   return yield* Effect.forEach(
     yield* SessionBlob.hydrate(db, stored),
     (row, index) =>
@@ -220,8 +239,10 @@ export const loadMessageRow = Effect.fnUntraced(function* (
 export const decodeMessageRowsWithRefs = Effect.fnUntraced(function* (
   db: DatabaseService,
   rows: ReadonlyArray<typeof SessionMessageTable.$inferSelect>,
+  lazy = false,
 ) {
-  const kept = yield* SessionBlob.keepRefs(db, yield* withParts(db, rows))
+  const merged = yield* withParts(db, rows, lazy)
+  const kept = yield* SessionBlob.keepRefs(db, lazy ? HistoryPreview.annotate(merged) : merged)
   return yield* Effect.forEach(
     kept.rows,
     (row) =>

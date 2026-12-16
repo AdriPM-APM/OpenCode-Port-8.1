@@ -310,6 +310,10 @@ impl Transcript {
                 prev_idx = Some(index);
                 let slot = &mut self.messages[index];
                 let mut keep_streaming: Vec<(bool, usize)> = Vec::new();
+                // A background page must not replace a hydrated disclosure with its summary.
+                if let (Message::Assistant(old), Message::Assistant(new)) = (&*slot, &m)
+                    && new.deferred() && !old.deferred() && old.completed.is_some() && old.completed == new.completed
+                { continue; }
                 // Keep live-streamed text when the fetched copy is behind.
                 if let (Message::Assistant(old), Message::Assistant(new)) = (&*slot, &mut m)
                     && new.completed.is_none()

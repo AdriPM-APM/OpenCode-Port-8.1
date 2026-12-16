@@ -4,9 +4,10 @@ import { Effect, Option, Schema } from "effect"
 import { HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { Api } from "../api"
-import { wantsMediaRefs } from "../media-uri"
+import { hasCapability, wantsMediaRefs } from "../media-uri"
 import { InvalidCursorError } from "@opencode/protocol/errors"
 import { SessionMediaMessagesResponse } from "@opencode/protocol/groups/message"
+import { historyAvailable } from "./history"
 import { failedMessageDecode, missingSession } from "./session-error"
 
 const DefaultMessagesLimit = 50
@@ -31,6 +32,7 @@ const cursor = {
 export const MessageHandler = HttpApiBuilder.group(Api, "server.message", (handlers) =>
   Effect.gen(function* () {
     const session = yield* Session.Service
+    const enabled = yield* historyAvailable
 
     return handlers.handle(
       "session.messages",
@@ -44,6 +46,7 @@ export const MessageHandler = HttpApiBuilder.group(Api, "server.message", (handl
         const order = decoded?.order ?? ctx.query.order ?? "desc"
         const input = {
           sessionID: ctx.params.sessionID,
+          lazy: hasCapability(ctx.request, "experimental-lazy-history") && (yield* enabled),
           limit: ctx.query.limit ?? DefaultMessagesLimit,
           order,
           type: ctx.query.type,

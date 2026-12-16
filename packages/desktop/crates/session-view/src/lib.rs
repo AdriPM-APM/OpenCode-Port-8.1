@@ -331,9 +331,9 @@ pub trait TimelineHost: Sized + 'static {
         Some(native)
     }
 
+    fn load_disclosure(&self, _key: &str) {}
     fn expanded(&self) -> &disclosure::Disclosures;
     fn expanded_mut(&mut self) -> &mut disclosure::Disclosures;
-
     fn copied_state(&self) -> &copied::Copied;
     fn copied_state_mut(&mut self) -> &mut copied::Copied;
 

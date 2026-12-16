@@ -215,7 +215,7 @@ describe("HistoryStorage on SQLite", () => {
       yield* SessionBlob.recordRefs(f.db, { sessionID: f.sid, messageID: f.id, seq: 1 }, split.data)
       const before = yield* f.raw
       const check = Effect.gen(function* () {
-        const refs = yield* store.messagesWithRefs({ sessionID: f.sid })
+        const refs = yield* store.messagesWithRefs({ sessionID: f.sid, lazy: true })
         expect(JSON.stringify(refs)).toContain(`media:${split.blobs[0]!.hash}`)
         const expanded = yield* store.message(f.id)
         expect(JSON.stringify(expanded)).toContain(uri)

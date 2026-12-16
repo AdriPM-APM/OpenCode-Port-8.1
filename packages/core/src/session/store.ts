@@ -1,6 +1,22 @@
 export * as SessionStore from "./store.js"
 
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm"
+import { HistoryPreview } from "./history-preview.js"
+import {
+  getTableColumns,
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { Model } from "@opencode/schema/model"
 import { Project } from "@opencode/schema/project"
@@ -46,6 +62,7 @@ export const ListInput = Schema.Union([ListDirectoryInput, ListProjectInput, Lis
 export type ListInput = typeof ListInput.Type
 
 export type MessagesInput = {
+  lazy?: boolean
   sessionID: Session.ID
   limit?: number
   order?: "asc" | "desc"
@@ -146,7 +163,7 @@ const layer = Layer.effect(
           : lt(SessionMessageTable.seq, anchor.seq)
         : undefined
       const query = db
-        .select()
+        .select(input.lazy ? HistoryPreview.messages : getTableColumns(SessionMessageTable))
         .from(SessionMessageTable)
         .where(
           and(
@@ -223,13 +240,13 @@ const layer = Layer.effect(
         return (direction === "previous" ? rows.toReversed() : rows).map((row) => fromRow(row))
       }),
       messages: Effect.fn("SessionStore.messages")(function* (input) {
-        return (yield* SessionHistory.decodeMessageRows(db, yield* messageRows(input))).map((message) =>
+        return (yield* SessionHistory.decodeMessageRows(db, yield* messageRows(input), input.lazy)).map((message) =>
           LiveText.overlay(LiveToolMetadata.overlay(message)),
         )
       }),
       messagesWithRefs: Effect.fn("SessionStore.messagesWithRefs")(function* (input) {
-        return (yield* SessionHistory.decodeMessageRowsWithRefs(db, yield* messageRows(input))).map((message) =>
-          LiveText.overlay(LiveToolMetadata.overlay(message)),
+        return (yield* SessionHistory.decodeMessageRowsWithRefs(db, yield* messageRows(input), input.lazy)).map(
+          (message) => LiveText.overlay(LiveToolMetadata.overlay(message)),
         )
       }),
       context: Effect.fn("SessionStore.context")((sessionID) => SessionHistory.load(db, sessionID, "latest")),

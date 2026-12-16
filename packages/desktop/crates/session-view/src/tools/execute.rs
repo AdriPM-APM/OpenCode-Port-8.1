@@ -414,6 +414,7 @@ fn output_row<S: TimelineHost>(s: &S, p: &Pal, session: &str, id: &str, out: &st
 /// whenever the enclosing `Script` / `Execute` row is hovered, with top tooltip placement.
 pub(super) fn view_code_button<S: TimelineHost>(p: &Pal, session: &str, id: &str) -> El {
     let open = super::details::key(session, id);
+    let disclosure = super::key(id);
     crate::style::hover_reveal(
         row()
             .key("view-code")
@@ -429,6 +430,7 @@ pub(super) fn view_code_button<S: TimelineHost>(p: &Pal, session: &str, id: &str
             .press(p.pressed)
             .hover_motion(INSTANT, INSTANT)
             .on_press(move |s: &mut S, _: &mut Tx| {
+                s.load_disclosure(&disclosure);
                 let expanded = s.expanded_mut();
                 expanded.retain(|k| !k.starts_with("execute-details:"));
                 expanded.insert(open.clone());

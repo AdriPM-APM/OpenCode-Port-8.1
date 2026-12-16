@@ -174,6 +174,7 @@ pub fn reasoning_at<S: TimelineHost>(
     sticky: f32,
 ) -> El {
     reasoning_in_row(
+        Vec::new(),
         s,
         p,
         key,
@@ -192,6 +193,7 @@ pub fn reasoning_at<S: TimelineHost>(
 /// standalone `th-{msg}-{index}` (for example a thought-only `c-*` group or a nested `r-*` step).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn reasoning_in_row<S: TimelineHost>(
+    additional: Vec<String>,
     s: &S,
     p: &Pal,
     key: &str,
@@ -243,14 +245,18 @@ pub(crate) fn reasoning_in_row<S: TimelineHost>(
         .or_else(|| crate::disclosure::row_key(key))
         .unwrap_or_else(|| hold.clone());
     let trigger = if meta.has_details {
+        let toggle = crate::disclosure::set_in_row::<S>(
+            key.to_owned(), default_open, fold_row.clone(), hold.clone(), meta.hint,
+        );
         outline::reasoning_trigger_details_chrome(p, trigger, open).on_press(
-            crate::disclosure::set_in_row::<S>(
-                key.to_owned(),
-                default_open,
-                fold_row.clone(),
-                hold.clone(),
-                meta.hint,
-            ),
+            move |s: &mut S, tx: &mut rune::Tx| {
+                if !open {
+                    for key in &additional {
+                        s.load_disclosure(key);
+                    }
+                }
+                toggle(s, tx);
+            },
         )
     } else {
         trigger.role("group")
