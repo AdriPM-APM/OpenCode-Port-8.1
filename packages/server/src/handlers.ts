@@ -1,3 +1,4 @@
+import { HistoryHandler } from "./handlers/history"
 import { Layer } from "effect"
 import { GenerateHandler } from "./handlers/generate"
 import { VoiceHandler } from "./handlers/voice"
@@ -38,6 +39,7 @@ import { ConfigHandler } from "./handlers/config"
 export const handlers = Layer.mergeAll(
   ServerHandler,
   DebugHandler,
+  HistoryHandler,
   MigrationHandler,
   LocationHandler,
   AgentHandler,

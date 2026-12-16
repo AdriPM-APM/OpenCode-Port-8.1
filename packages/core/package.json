@@ -24,6 +24,7 @@
     "update-models-snapshot": "bun run script/update-models-snapshot.ts",
     "generate:api-skill": "bun run script/generate-api-skill.ts",
     "test": "bun run script/test.ts",
+    "test:tear:history": "tear test test/history-storage.tear.ts --runs 200 --seed 8",
     "test:tear": "tear test test/instructions/cache/prompt-cache.tear.ts --runs 25 --seed 1",
     "test:tear:long": "tear test test/instructions/cache/prompt-cache.tear.ts --time 10m --runs 1000000 --progress",
     "typecheck": "bun check --no-script -b -p tsconfig.tests.json",

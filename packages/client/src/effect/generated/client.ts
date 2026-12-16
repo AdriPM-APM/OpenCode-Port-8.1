@@ -390,6 +390,9 @@ import type {
   DebugLocationEvictInput,
   DebugLocationEvictOutput,
   ExperimentalMigrationV1StatusOutput,
+  ExperimentalHistoryStatusOutput,
+  ExperimentalHistoryChangeInput,
+  ExperimentalHistoryChangeOutput,
   WebsearchProvidersInput,
   WebsearchProvidersOutput,
   WebsearchQueryInput,
@@ -2484,6 +2487,24 @@ const adaptGroupExperimentalMigration = (raw: RawClient["server.migration"]) => 
   v1: { status: EndpointExperimentalMigrationV1Status(raw) },
 })
 
+const EndpointExperimentalHistoryStatus = (raw: RawClient["server.history"]) => () =>
+  preserveEffect<ExperimentalHistoryStatusOutput>()(
+    raw["experimental.history.status"]({}).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointExperimentalHistoryChange =
+  (raw: RawClient["server.history"]) => (input: ExperimentalHistoryChangeInput) =>
+    preserveEffect<ExperimentalHistoryChangeOutput>()(
+      raw["experimental.history.change"]({ payload: { action: input["action"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const adaptGroupExperimentalHistory = (raw: RawClient["server.history"]) => ({
+  status: EndpointExperimentalHistoryStatus(raw),
+  change: EndpointExperimentalHistoryChange(raw),
+})
+
 const EndpointWebsearchProviders = (raw: RawClient["server.websearch"]) => (input?: WebsearchProvidersInput) =>
   preserveEffect<WebsearchProvidersOutput>()(
     raw["websearch.providers"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError)),
@@ -2558,6 +2579,7 @@ const adaptClient = (raw: RawClient) => {
       mcp: adaptGroupExperimentalMcp(raw["server.mcp"]),
       file: adaptGroupExperimentalFile(raw["server.fs"]),
       migration: adaptGroupExperimentalMigration(raw["server.migration"]),
+      history: adaptGroupExperimentalHistory(raw["server.history"]),
       usage: adaptGroupExperimentalUsage(raw["server.usage"]),
       flag: adaptGroupExperimentalFlag(raw["server.flag"]),
       config: adaptGroupExperimentalConfig(raw["server.config"]),

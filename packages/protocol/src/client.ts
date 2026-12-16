@@ -37,6 +37,7 @@ export const groupNames = {
   "server.server": "server",
   "server.debug": "debug",
   "server.migration": "migration",
+  "server.history": "history",
   "server.location": "location",
   "server.agent": "agent",
   "server.plugin": "plugin",

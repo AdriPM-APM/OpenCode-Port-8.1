@@ -26,6 +26,13 @@ export function message(cause: Cause.Cause<unknown>) {
     .find((found) => found !== undefined)
 }
 
+export function busy(cause: Cause.Cause<unknown>) {
+  return sqlErrors(cause).some((error) => {
+    const code = resultCode(error.reason.cause)
+    return code !== undefined && ((code & 0xff) === 5 || (code & 0xff) === 6)
+  })
+}
+
 /** The readable message for a SqlError the driver reported as a storage failure. */
 export function fromSqlError(error: SqlError) {
   const code = resultCode(error.reason.cause)

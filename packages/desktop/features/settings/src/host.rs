@@ -11,7 +11,7 @@ mod dto;
 
 pub use config::{SettingsConfig, build_channel, build_version, configure};
 pub use dto::{
-    AboutInfo, CommandItem, HttpServer, PluginPageMeta, PluginSearchItem, PluginServerInfo,
+    AboutInfo, CommandItem, DatabaseTab, HttpServer, PluginPageMeta, PluginSearchItem, PluginServerInfo,
     ProviderRow, ServerEntry, ServerKind,
 };
 
@@ -207,6 +207,10 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
         tx.relaunch();
     }
     fn play_sound(&mut self, _id: &str) {}
+    fn database_tab(&self) -> DatabaseTab { DatabaseTab::Hidden }
+    fn refresh_database(&mut self) {}
+    fn database_page(&self, _p: &Pal) -> El { el() }
+
     fn developer_section(&self, _p: &Pal) -> Option<El> {
         None
     }

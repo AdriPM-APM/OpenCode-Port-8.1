@@ -1,3 +1,4 @@
+import { HistoryWorker } from "@opencode/core/session/history-worker"
 import { Database } from "@opencode/core/database/database"
 import { V1Migration } from "@opencode/core/database/v1-migration"
 import { App } from "@opencode/core/app"
@@ -121,6 +122,7 @@ const applicationServiceNodes = [
   BlobStore.node,
   // Started with the server, so its leader election and polling resume jobs even before anyone calls the video API.
   VideoGeneration.node,
+  HistoryWorker.node,
   SessionSearchBuild.node,
   Workspace.node,
   // Where the machine file routes find a workspace's files.

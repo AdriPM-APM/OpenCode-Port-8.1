@@ -7,6 +7,12 @@ use rune_theme_opencode::icons as ic;
 
 use super::project;
 
+static DATABASE: Icon = Icon {
+    name: "database",
+    view: 16.0,
+    body: r#"<path d="M2.5 4a5.5 2.5 0 1 0 11 0a5.5 2.5 0 1 0-11 0v8a5.5 2.5 0 0 0 11 0V4M2.5 8a5.5 2.5 0 0 0 11 0" stroke="currentColor" fill="none"/>"#,
+};
+
 /// A page of Settings: Desktop's root tabs (`SettingsRootTab`), a plugin's page, or a project's tab.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Page {
@@ -24,6 +30,7 @@ pub enum Page {
     Notifications,
     Shortcuts,
     Servers,
+    Database,
     Experimental,
     About,
     /// A plugin's own page (`SettingsPage` without a host page), by its contribution key.
@@ -48,6 +55,7 @@ impl Page {
             Page::Notifications => "notifications",
             Page::Shortcuts => "shortcuts",
             Page::Servers => "servers",
+            Page::Database => "database",
             Page::Experimental => "experimental",
             Page::About => "about",
             Page::Plugin(id) => id,
@@ -71,6 +79,7 @@ impl Page {
             "notifications" => Page::Notifications,
             "shortcuts" | "keybinds" => Page::Shortcuts,
             "servers" | "server" => Page::Servers,
+            "database" => Page::Database,
             "experimental" => Page::Experimental,
             "about" => Page::About,
             // A project's page names no project; its list stands in.
@@ -94,6 +103,7 @@ impl Page {
             Page::Notifications => t!("settings.tab.notifications"),
             Page::Shortcuts => t!("settings.shortcuts.title"),
             Page::Servers => t!("settings.section.server"),
+            Page::Database => "Database",
             Page::Experimental => t!("settings.tab.experimental"),
             Page::About => t!("settings.tab.about"),
             Page::Plugin(_) => "",
@@ -133,6 +143,7 @@ impl Page {
             Page::Notifications => &ic::NOTIFICATIONS,
             Page::Shortcuts => &ic::KEYBOARD,
             Page::Servers => &ic::SERVER,
+            Page::Database => &DATABASE,
             Page::Experimental => &ic::FLASK,
             Page::About => &ic::INFO,
             Page::Project(_, tab) => tab.icon(),

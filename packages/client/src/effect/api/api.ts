@@ -3303,6 +3303,48 @@ export interface ExperimentalMigrationApi<E = never> {
   readonly v1: { readonly status: ExperimentalMigrationV1StatusOperation<E> }
 }
 
+export type ExperimentalHistoryStatusOutput = {
+  readonly available: boolean
+  readonly phase: "off" | "packing" | "ready" | "restoring" | "paused" | "failed"
+  readonly direction: "pack" | "restore"
+  readonly revision: number
+  readonly scanned: number
+  readonly total: number
+  readonly changed: number
+  readonly errors: number
+  readonly before: number
+  readonly after: number
+  readonly elapsed: number
+  readonly file: number
+  readonly free: number
+}
+export type ExperimentalHistoryStatusOperation<E = never> = () => Effect.Effect<ExperimentalHistoryStatusOutput, E>
+
+export type ExperimentalHistoryChangeInput = { readonly action: "enable" | "disable" | "pause" | "resume" | "restore" }
+export type ExperimentalHistoryChangeOutput = {
+  readonly available: boolean
+  readonly phase: "off" | "packing" | "ready" | "restoring" | "paused" | "failed"
+  readonly direction: "pack" | "restore"
+  readonly revision: number
+  readonly scanned: number
+  readonly total: number
+  readonly changed: number
+  readonly errors: number
+  readonly before: number
+  readonly after: number
+  readonly elapsed: number
+  readonly file: number
+  readonly free: number
+}
+export type ExperimentalHistoryChangeOperation<E = never> = (
+  input: ExperimentalHistoryChangeInput,
+) => Effect.Effect<ExperimentalHistoryChangeOutput, E>
+
+export interface ExperimentalHistoryApi<E = never> {
+  readonly status: ExperimentalHistoryStatusOperation<E>
+  readonly change: ExperimentalHistoryChangeOperation<E>
+}
+
 export type WebsearchProvidersInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 export type WebsearchProvidersOutput = {
   readonly location: Location.PublicRef
@@ -3633,6 +3675,7 @@ export interface AppApi<E = never> {
     readonly mcp: ExperimentalMcpApi<E>
     readonly file: ExperimentalFileApi<E>
     readonly migration: ExperimentalMigrationApi<E>
+    readonly history: ExperimentalHistoryApi<E>
     readonly usage: ExperimentalUsageApi<E>
     readonly flag: ExperimentalFlagApi<E>
     readonly config: ExperimentalConfigApi<E>

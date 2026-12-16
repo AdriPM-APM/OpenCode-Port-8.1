@@ -224,7 +224,9 @@ impl Feature<App> for SettingsFeature {
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder
             .register_slot(&SETTINGS_SCREEN)
-            .register_slot(&SETTINGS_PAGES);
+            .register_slot(&SETTINGS_PAGES)
+            .register_slot(&super::history::HISTORY);
+        builder.schedule(stage::REACT_STATUS, "settings.history", super::history::poll);
         builder.add_command(
             CommandEntry::<App>::from_key(
                 "settings",

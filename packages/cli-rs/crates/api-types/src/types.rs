@@ -13778,6 +13778,63 @@ impl ExperimentalMigrationV1StatusOutput2 {
 /// Output of `Client::experimental_migration_v1_status`.
 pub type ExperimentalMigrationV1StatusOutput = ExperimentalMigrationV1StatusOutput2;
 
+literal_enum! {
+HistoryStorageStatusPhase {
+    Off => "off",
+    Packing => "packing",
+    Ready => "ready",
+    Restoring => "restoring",
+    Paused => "paused",
+    Failed => "failed",
+}
+}
+
+literal_enum! {
+HistoryStorageStatusDirection {
+    Pack => "pack",
+    Restore => "restore",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryStorageStatus {
+    pub available: bool,
+    pub phase: HistoryStorageStatusPhase,
+    pub direction: HistoryStorageStatusDirection,
+    pub revision: i64,
+    pub scanned: i64,
+    pub total: i64,
+    pub changed: i64,
+    pub errors: i64,
+    pub before: i64,
+    pub after: i64,
+    pub elapsed: i64,
+    pub file: i64,
+    pub free: i64,
+}
+
+/// Output of `Client::experimental_history_status`.
+pub type ExperimentalHistoryStatusOutput = HistoryStorageStatus;
+
+literal_enum! {
+ExperimentalHistoryChangeInputAction {
+    Enable => "enable",
+    Disable => "disable",
+    Pause => "pause",
+    Resume => "resume",
+    Restore => "restore",
+}
+}
+
+/// Input of `Client::experimental_history_change`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExperimentalHistoryChangeInput {
+    pub action: ExperimentalHistoryChangeInputAction,
+}
+
+/// Output of `Client::experimental_history_change`.
+pub type ExperimentalHistoryChangeOutput = HistoryStorageStatus;
+
 /// Input of `Client::websearch_providers`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct WebsearchProvidersInput {
@@ -14956,6 +15013,8 @@ pub struct ConfigEntryDocumentInfoExperimental {
     pub idle_compaction: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compaction_jobs: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history_storage: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sqlite_fts: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

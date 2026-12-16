@@ -2,6 +2,7 @@ import { expect } from "bun:test"
 import { OpenCode, type SessionMessageInfo } from "@opencode/client"
 import { Session } from "@opencode/schema/session"
 import { Effect } from "effect"
+import { eventually } from "../../core/test/lib/eventually"
 import { it } from "../../core/test/lib/effect"
 import { ServerFetch } from "../src/fetch"
 
@@ -34,7 +35,7 @@ const messages: SessionMessageInfo[] = [
 
 const setup = Effect.gen(function* () {
   const handler = yield* ServerFetch.make({
-    app: { version: "test" },
+    app: { version: "test", channel: "local" },
     database: { path: ":memory:" },
     config: { project: false },
     models: { fetch: false },
@@ -100,6 +101,54 @@ it.live("rejects unknown message type filters at the HTTP boundary", () =>
         expect(response.status).toBe(400)
         expect(await response.json()).toMatchObject({ _tag: "InvalidRequestError" })
       }
+    })
+  }),
+)
+
+it.live("exports complete messages before compression, while packed and after restoration", () =>
+  Effect.gen(function* () {
+    const f = yield* setup
+    yield* Effect.promise(async () => {
+      const template = await f.api.session.create({ title: "History read" })
+      const assistant = messages[1]!
+      if (assistant.type !== "assistant") throw new Error("missing assistant fixture")
+      const detail = "detail".repeat(5000)
+      const session = await f.api.experimental.session.import({
+        info: { ...template, id: Session.ID.create() },
+        messages: [
+          {
+            ...assistant,
+            id: "msg_history_detail",
+            content: [...assistant.content, { type: "reasoning", text: detail }],
+          },
+        ],
+      })
+      const api = f.api.experimental
+      const exportMessages = async () => (await api.session.export({ sessionID: session.id })).messages
+      const before = await exportMessages()
+      expect(JSON.stringify(before)).toContain(detail)
+      const wait = (phase: "off" | "ready") =>
+        Effect.runPromise(
+          eventually(
+            Effect.promise(() => api.history.status()),
+            (status) => status.phase === phase || status.phase === "failed",
+          ),
+        )
+      await api.history.change({ action: "enable" })
+      const compressed = await wait("ready")
+      expect(compressed).toMatchObject({ phase: "ready", changed: 1, errors: 0 })
+      expect(await exportMessages()).toEqual(before)
+      await api.history.change({ action: "disable" })
+      await api.history.change({ action: "restore" })
+      expect(await wait("off")).toMatchObject({
+        phase: "off",
+        direction: "restore",
+        changed: 1,
+        errors: 0,
+        before: compressed.after,
+        after: compressed.before,
+      })
+      expect(await exportMessages()).toEqual(before)
     })
   }),
 )

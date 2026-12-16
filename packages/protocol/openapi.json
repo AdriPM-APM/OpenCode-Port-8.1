@@ -19404,6 +19404,126 @@
         "summary": "Get V1 migration status"
       }
     },
+    "/api/experimental/history": {
+      "get": {
+        "tags": ["history"],
+        "operationId": "experimental.history.status",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "HistoryStorageStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryStorageStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Byte counts cover rewritten JSON; file and free are SQLite page bytes.",
+        "summary": "Get history storage status"
+      },
+      "post": {
+        "tags": ["history"],
+        "operationId": "experimental.history.change",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "HistoryStorageStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryStorageStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Disabling stops compression. Restore before using an older binary.",
+        "summary": "Change history compression for this database",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": ["enable", "disable", "pause", "resume", "restore"]
+                  }
+                },
+                "required": ["action"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
     "/api/websearch/provider": {
       "get": {
         "tags": ["websearch"],
@@ -21931,6 +22051,9 @@
                 "type": "boolean"
               },
               "compaction_jobs": {
+                "type": "boolean"
+              },
+              "history_storage": {
                 "type": "boolean"
               },
               "sqlite_fts": {
@@ -24967,6 +25090,88 @@
           }
         },
         "required": ["data"],
+        "additionalProperties": false
+      },
+      "HistoryStorageStatus": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "phase": {
+            "type": "string",
+            "enum": ["off", "packing", "ready", "restoring", "paused", "failed"]
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["pack", "restore"]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "scanned": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "changed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "errors": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "before": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "after": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "elapsed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "file": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "free": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "available",
+          "phase",
+          "direction",
+          "revision",
+          "scanned",
+          "total",
+          "changed",
+          "errors",
+          "before",
+          "after",
+          "elapsed",
+          "file",
+          "free"
+        ],
         "additionalProperties": false
       },
       "Instruction.Hash": {
@@ -38487,6 +38692,9 @@
     },
     {
       "name": "migration"
+    },
+    {
+      "name": "history"
     },
     {
       "name": "websearch",

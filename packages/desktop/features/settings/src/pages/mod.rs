@@ -187,6 +187,7 @@ pub fn show_page(host: &mut dyn SettingsHost, page: Page) {
         #[cfg(target_arch = "wasm32")]
         Page::About => about::request_brush_on_open(host.waker()),
         Page::Servers => servers::load(host),
+        Page::Database | Page::Experimental => host.refresh_database(),
         Page::Worktrees => {
             host.settings_pages_mut().worktrees.filter = worktrees::Filter::All;
             worktrees::load(host);
@@ -701,6 +702,8 @@ pub(crate) fn resolved_page(s: &dyn SettingsHost) -> Page {
     let st = s.settings_pages();
     if st.page == Page::Roles && !s.settings().model_roles() {
         Page::Models
+    } else if st.page == Page::Database && !s.database_tab().visible() {
+        Page::Experimental
     } else if st.page == Page::Secrets && s.env_secrets_flag(&st.server.key) == Some(false) {
         Page::General
     } else {
@@ -750,6 +753,11 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         Page::Notifications => notifications::view(s, p),
         Page::Shortcuts => shortcuts::view(s, p),
         Page::Servers => servers::view(s, p),
+        Page::Database => {
+            let badge = opencode_ui::widgets::badge(p, t!("settings.tab.experimental"));
+            let heading = header_with(p, page.label(), "Local storage for all projects on this device.", Some(badge));
+            self::page(p, "settings-database-page", heading, s.database_page(p))
+        }
         Page::Experimental => experimental::view(s, p),
         Page::About => about::view(s, p),
         Page::Plugin(id) => plugin_page(s, p, id),

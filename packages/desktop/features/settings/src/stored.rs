@@ -78,6 +78,20 @@ pub fn load() -> Settings {
     settings
 }
 
+pub(crate) fn persist_settings_diff(persists: bool, before: &Value, settings: &Settings) {
+    if !persists {
+        return;
+    }
+    let after = settings.to_json();
+    let mut saved = load().to_json();
+    if let (Some(after), Some(saved), Some(before)) = (after.as_object(), saved.as_object_mut(), before.as_object()) {
+        for (k, v) in after.iter().filter(|(k, v)| before.get(*k) != Some(*v)) {
+            saved.insert(k.clone(), v.clone());
+        }
+    }
+    save(&Settings::from_json(&saved));
+}
+
 /// Written behind; an unchanged set writes nothing.
 pub fn save(settings: &Settings) {
     let all = settings.to_json();
