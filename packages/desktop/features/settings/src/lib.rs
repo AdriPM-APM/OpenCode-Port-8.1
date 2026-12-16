@@ -126,6 +126,7 @@ pub struct Settings {
     pub new_code_mode_timeline: Option<bool>,
     /// Only exposes local database controls. Compression is a separate server action.
     pub database_tab: bool,
+    pub lazy_history: bool,
     /// Experimental › Media in the timeline (`general.transcriptMedia`, `opencode#68464`).
     pub transcript_media: Option<bool>,
     /// Experimental › Model favorites preset menu (`general.modelPresets`, `opencode#69456`).
@@ -251,6 +252,7 @@ impl Default for Settings {
             snooze_tabs: None,
             new_code_mode_timeline: None,
             database_tab: false,
+            lazy_history: false,
             transcript_media: None,
             model_presets: None,
             model_presets_list: None,
@@ -312,6 +314,7 @@ impl Settings {
             if let Some(on) = self.new_code_mode_timeline { m.insert("newCodeModeTimeline".into(), json!(on)); }
             // persist_settings_diff only writes keys present in the new snapshot.
             m.insert("databaseTab".into(), self.database_tab.into());
+            m.insert("lazyHistory".into(), self.lazy_history.into());
             if let Some(on) = self.transcript_media { m.insert("transcriptMedia".into(), json!(on)); }
             if let Some(on) = self.model_presets { m.insert("modelPresets".into(), json!(if on { "group" } else { "off" })); }
             if let Some(on) = self.model_presets_list { m.insert("modelPresetsList".into(), json!(on)); }
@@ -423,6 +426,7 @@ impl Settings {
             snooze_tabs: v["snoozeTabs"].as_bool(),
             new_code_mode_timeline: v["newCodeModeTimeline"].as_bool(),
             database_tab: v["databaseTab"].as_bool().unwrap_or(false),
+            lazy_history: v["lazyHistory"].as_bool().unwrap_or(false),
             transcript_media: v["transcriptMedia"].as_bool(),
             model_presets: v["modelPresets"].as_str().map(|s| s != "off").or_else(|| v["modelPresets"].as_bool()),
             model_presets_list: v["modelPresetsList"].as_bool(),

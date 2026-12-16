@@ -313,6 +313,9 @@ impl session_view::TimelineHost for App {
     fn for_each_tracked_session(&self, f: impl FnMut(&str)) {
         state::for_each_tracked_session(self, f);
     }
+    fn load_disclosure(&self, key: &str) {
+        if let Some(id)=self.displayed_session_id() { App::load_disclosure(self,id,key); }
+    }
     fn expanded(&self) -> &disclosure::Disclosures {
         state::expanded(self)
     }

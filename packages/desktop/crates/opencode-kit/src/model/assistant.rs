@@ -11,6 +11,8 @@ use super::{
 /// Sparse per-step fields boxed behind [`Assistant::cold`] (`None` on most healthy steps).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AssistantCold {
+    /// At least one collapsed part must be fetched before display.
+    pub deferred: bool,
     /// Optional provider `native.phase` labels by `parts` index (empty unless the provider sent one).
     pub text_phases: Vec<(usize, TextPhase)>,
     pub error: Option<String>,
@@ -26,7 +28,7 @@ pub struct AssistantCold {
 
 impl AssistantCold {
     pub fn is_empty(&self) -> bool {
-        self.text_phases.is_empty()
+        !self.deferred && self.text_phases.is_empty()
             && self.error.is_none()
             && self.failure.is_none()
             && self.retry.is_none()
@@ -70,6 +72,8 @@ const _: () = {
 };
 
 impl Assistant {
+    pub fn deferred(&self) -> bool { self.cold.as_ref().is_some_and(|c| c.deferred) }
+
     pub fn part_gen(&self, part: usize) -> Option<NonZeroU64> {
         self.parts.gen_of(part)
     }

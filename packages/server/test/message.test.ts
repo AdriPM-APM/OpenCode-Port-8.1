@@ -105,7 +105,7 @@ it.live("rejects unknown message type filters at the HTTP boundary", () =>
   }),
 )
 
-it.live("exports complete messages before compression, while packed and after restoration", () =>
+it.live("only lazy page requests receive summaries; a single-message read always expands", () =>
   Effect.gen(function* () {
     const f = yield* setup
     yield* Effect.promise(async () => {
@@ -123,10 +123,21 @@ it.live("exports complete messages before compression, while packed and after re
           },
         ],
       })
+      const url = `http://opencode.local/api/session/${session.id}/message`
+      const headers = { "x-opencode-capabilities": "experimental-media-uri, experimental-lazy-history" }
+      const lazy = await f.handler(new Request(url, { headers }))
+      expect(lazy.status).toBe(200)
+      const page = await lazy.text()
+      expect(JSON.parse(page).data[0].metadata).toMatchObject({ experimental: { opencodeDeferred: true } })
+      expect(page).toContain("First answer")
+      expect(page).not.toContain(detail)
+      const full = await f.handler(new Request(url))
+      expect(await full.text()).toContain(detail)
+      const expanded = await f.handler(new Request(url + "/msg_history_detail", { headers }))
+      expect(await expanded.text()).toContain(detail)
       const api = f.api.experimental
       const exportMessages = async () => (await api.session.export({ sessionID: session.id })).messages
       const before = await exportMessages()
-      expect(JSON.stringify(before)).toContain(detail)
       const wait = (phase: "off" | "ready") =>
         Effect.runPromise(
           eventually(
@@ -138,6 +149,10 @@ it.live("exports complete messages before compression, while packed and after re
       const compressed = await wait("ready")
       expect(compressed).toMatchObject({ phase: "ready", changed: 1, errors: 0 })
       expect(await exportMessages()).toEqual(before)
+      const packed = await f.handler(new Request(url, { headers }))
+      expect(await packed.text()).toEqual(page)
+      const unpacked = await f.handler(new Request(url + "/msg_history_detail", { headers }))
+      expect(await unpacked.text()).toContain(detail)
       await api.history.change({ action: "disable" })
       await api.history.change({ action: "restore" })
       expect(await wait("off")).toMatchObject({

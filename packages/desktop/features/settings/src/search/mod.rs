@@ -221,7 +221,7 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs) -> Vec<Entry> 
         let keywords = match page {
             Page::Shortcuts => "keybind keyboard hotkey",
             Page::About => "version license credits",
-            Page::Database => "sqlite storage history compression decompress restore report",
+            Page::Database => "sqlite storage history compression decompress restore lazy loading report",
             Page::Experimental => "experiments preview beta",
             Page::Worktrees => "workspaces disk usage cleanup delete",
             Page::Providers => "connect api key credentials",
@@ -235,7 +235,7 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs) -> Vec<Entry> 
     }
     let database = s.database_tab();
     if matches!(database, crate::DatabaseTab::Offered | crate::DatabaseTab::Visible) {
-        let keywords = if database.visible() { "storage" } else { "sqlite storage history compression decompress restore diagnostics report" };
+        let keywords = if database.visible() { "storage" } else { "sqlite storage history compression decompress restore lazy loading details diagnostics report" };
         out.push(entry("experimental:database-management".into(), &Page::Experimental, "Database management",
             Page::Experimental.label(), Some("database-management"), keywords, "", false));
     }
@@ -244,6 +244,9 @@ fn build_index(s: &dyn SettingsHost, inputs: &cache::IndexInputs) -> Vec<Entry> 
             out.push(entry(format!("database:{target}"), &Page::Database, title, Page::Database.label(), Some(target), keywords, "", false));
         };
         row("pack-history", "History compression", "compress decompress restore pause resume sqlite");
+        if database == crate::DatabaseTab::Visible {
+            row("lazy-history", "Load details on demand", "lazy loading shell output reasoning code mode");
+        }
         row("history-report", "Diagnostics", "copy report benchmark sizes");
     }
     let mut add = |page: Page, target: &str, title: opencode_i18n::Key, section: Option<opencode_i18n::Key>, description: Option<opencode_i18n::Key>, keywords: &str| {

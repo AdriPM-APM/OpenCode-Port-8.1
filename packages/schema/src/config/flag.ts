@@ -42,7 +42,7 @@ export const registry = {
   compaction_jobs:
     "List a session's subagents, with their session IDs, and its running background jobs in its compaction checkpoints, so the agent can still continue or account for them after compacting.",
   history_storage:
-    "Offer experimental history compression. Compression requires a separate opt-in. Disable compression and restore ordinary JSON before downgrading.",
+    "Offer experimental history compression and on-demand details. Each needs a separate opt-in. Disable compression and restore ordinary JSON before downgrading.",
   sqlite_fts:
     "Build an SQLite full-text index of session titles and message text in the background, and enable the opencode.session.search and opencode.session.read tools. The index covers every session in the database and starts while any loaded location enables it; SQLite keeps it current from then on, also after this is turned off.",
   portkey:

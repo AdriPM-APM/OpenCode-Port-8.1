@@ -59,41 +59,10 @@ pub(super) fn message_eq(a: &Message, b: &Message) -> bool {
 }
 
 fn assistant_cold_eq(a: Option<&AssistantCold>, b: Option<&AssistantCold>) -> bool {
-    match (a, b) {
-        (None, None) => true,
-        (Some(c), None) | (None, Some(c)) => {
-            let AssistantCold {
-                text_phases,
-                error,
-                failure,
-                retry,
-                changed,
-                tokens_overflow: _,
-            } = c;
-            text_phases.is_empty()
-                && error.is_none()
-                && failure.is_none()
-                && retry.is_none()
-                && changed.is_empty()
-        }
-        (
-            Some(AssistantCold {
-                text_phases: atp,
-                error: ae,
-                failure: af,
-                retry: ar,
-                changed: ach,
-                tokens_overflow: _,
-            }),
-            Some(AssistantCold {
-                text_phases: btp,
-                error: be,
-                failure: bf,
-                retry: br,
-                changed: bch,
-                tokens_overflow: _,
-            }),
-        ) => atp == btp && ae == be && af == bf && ar == br && ach == bch,
+    match (a,b) {
+        (Some(a),Some(b))=>a==b,
+        (None,None)=>true,
+        (Some(c),None)|(None,Some(c))=>c.is_empty(),
     }
 }
 

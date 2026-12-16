@@ -191,7 +191,7 @@ pub(super) fn tab(s: &App) -> DatabaseTab {
             && r.direction == Direction::Restore
             && s.kernel.slots.get(&SETTINGS_PAGES).page == Page::Database);
     let required = r.needs_controls() || reviewing;
-    match (r.available, required, s.settings.database_tab) {
+    match (r.available, required, s.settings.database_tab || s.settings.lazy_history) {
         (false, false, _) => DatabaseTab::Hidden,
         (false, true, _) => DatabaseTab::Recovery,
         (true, false, false) => DatabaseTab::Offered,
@@ -330,6 +330,20 @@ pub(super) fn view(s: &App, p: &Pal) -> El {
     }
     let mut rows = Vec::new();
     let reveal = |target: &'static str, row| super::pages::revealable(s, p, target, 20., row).key(target);
+    if panel.status().is_some_and(|r| r.available) {
+        rows.push(reveal(
+            "lazy-history",
+            setting(
+                p,
+                "lazy-history",
+                "Load details on demand",
+                "Load long shell output, Code Mode results and reasoning on expansion. Always-open timelines load full pages.",
+                super::switch(p, "lazy-switch", s.settings.lazy_history).on_press(|s: &mut App| {
+                    super::change_settings(s, |x| x.lazy_history = !x.lazy_history);
+                }),
+            ),
+        ));
+    }
     if let Some(r) = panel.status() {
         let restoring = r.direction == Direction::Restore;
         let caption = match r.phase {
