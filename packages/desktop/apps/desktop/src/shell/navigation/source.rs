@@ -278,8 +278,26 @@ fn collect_server<'a>(
             *running_by_parent.entry(p).or_default() += 1;
         }
     }
+    let starts = rune::Tracked::untracked(&s.queue.starts);
     for (iid, inbox) in snap.inboxes {
-        if !inbox.items.is_empty() || inbox.compaction.is_some() {
+        let active = if snap.is_active {
+            s.inbox_active_for(iid)
+        } else {
+            let last_idle = snap
+                .sessions
+                .iter()
+                .chain(snap.archived_extra.iter())
+                .find(|info| info.id.as_str() == iid.as_str())
+                .and_then(|info| info.idle.get());
+            opencode_kit::model::inbox_active_for(
+                Some(inbox),
+                snap.running.contains(iid),
+                starts.has(iid),
+                false,
+                last_idle,
+            )
+        };
+        if active {
             busy_ids.insert(iid.as_str());
             busy_ids.insert(index.root_of(iid));
         }
