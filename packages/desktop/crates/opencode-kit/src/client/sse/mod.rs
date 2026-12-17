@@ -537,6 +537,13 @@ fn parse_payload_value(payload: &str) -> Result<Option<Incoming>, WireError> {
     {
         data["eventCreated"] = created.into();
     }
+    // Inbox admission time, so a local optimistic row keeps a real timestamp on its echo.
+    if ty.starts_with("session.inbox.")
+        && let Some(created) = v.get("created").and_then(framing::created_ms)
+        && data.is_object()
+    {
+        data["eventCreated"] = created.into();
+    }
     // The location an event is about (a branch change's folder, the location `location.shutdown`
     // evicted, a location-scoped catalog update).
     let location = v["location"].take();

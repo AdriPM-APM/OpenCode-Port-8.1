@@ -52,6 +52,9 @@ pub struct InboxItem {
     pub text: String,
     pub delivery: Delivery,
     pub files: Vec<Attachment>,
+    /// When the server admitted it (epoch ms), `i64::MAX` for a local optimistic item not yet
+    /// echoed by the server, or 0 when unknown.
+    pub created: i64,
 }
 
 fn raw_inbox_item_id(v: &Value) -> Option<&str> {
@@ -81,6 +84,11 @@ pub fn parse_inbox_item(v: &Value) -> Option<InboxItem> {
     }
     let secrets = parse_attached_secrets(&payload["metadata"]);
     let delivery = Delivery::parse(&item["delivery"])?;
+    let created = if v["item"].is_object() {
+        v["eventCreated"].as_i64().or_else(|| v["created"].as_i64()).unwrap_or(0)
+    } else {
+        v["time"]["created"].as_i64().unwrap_or(0)
+    };
     let id = s(id);
     if !secrets.is_empty() {
         set_user_secrets(&id, secrets);
@@ -95,7 +103,7 @@ pub fn parse_inbox_item(v: &Value) -> Option<InboxItem> {
     if !mentions.is_empty() {
         attachment::store_user_files(&id, files.clone(), mentions);
     }
-    let item = InboxItem { id, text, delivery, files };
+    let item = InboxItem { id, text, delivery, files, created };
     sync_steer_files(&item);
     Some(item)
 }
@@ -213,6 +221,29 @@ pub fn step_notice(state: NoticeState, event: NoticeEvent) -> (NoticeState, Opti
     }
 }
 
+/// Whether a session's pending inbox work should keep it busy (Working).
+/// Parked `Delivery::Queue` items never count. A steer or compaction admitted at or before
+/// `last_idle` while the session is neither running nor starting is stranded: it stays visible
+/// and actionable in the inbox without lighting up busy/Working state. A confirmed stop
+/// suppresses pending work until a successor starts.
+pub fn inbox_active_for(
+    inbox: Option<&Inbox>,
+    running: bool,
+    starting: bool,
+    stop_confirmed: bool,
+    last_idle: Option<i64>,
+) -> bool {
+    if stop_confirmed {
+        return false;
+    }
+    let Some(inbox) = inbox else { return false };
+    let live = |created: i64| {
+        running || starting || created <= 0 || last_idle.is_none_or(|idle| idle <= 0 || created > idle)
+    };
+    inbox.steering().any(|item| live(item.created))
+        || inbox.compaction.as_ref().is_some_and(|_| live(inbox.compaction_created))
+}
+
 /// One session's undelivered prompts, in admission order, kept current from
 /// `session.inbox.*` events and revision-stamped listings.
 #[derive(Clone, Debug)]
@@ -227,6 +258,8 @@ pub struct Inbox {
     last_list_since: u64,
     /// The id of a compaction the server admitted but hasn't started.
     pub compaction: Option<String>,
+    /// When that compaction was admitted (epoch ms), or 0 when unknown.
+    pub compaction_created: i64,
     /// Background shells and subagents that came back, in admission order: the notices
     /// Desktop shows for them under the running work while they wait ([`NoticeState`]).
     notices: Vec<NoticeState>,
@@ -253,6 +286,7 @@ impl Default for Inbox {
             reads_floor_rev: rev,
             last_list_since: 0,
             compaction: None,
+            compaction_created: 0,
             notices: Vec::new(),
             notice_effects: Vec::new(),
             created_rev: rev,
@@ -447,23 +481,33 @@ impl Inbox {
         self.items.iter().filter(|i| i.delivery == Delivery::Steer)
     }
 
-    /// Adds `item`, or replaces the one with its id in place.
+    /// Adds `item`, or replaces the one with its id in place. An incoming unknown creation time
+    /// (0) keeps the existing item's non-zero time.
     pub fn upsert(&mut self, item: InboxItem) {
         sync_steer_files(&item);
         let _ = self.touch_item(&item.id);
         match self.items.iter_mut().find(|i| i.id == item.id) {
-            Some(slot) => *slot = item,
+            Some(slot) => {
+                let created = if item.created == 0 { slot.created } else { item.created };
+                *slot = item;
+                slot.created = created;
+            }
             None => self.items.push(item),
         }
     }
 
     /// Inserts `item` at `index` (clamped to `items.len()`), or updates an existing item with the
-    /// same id in place, stamping its item revision.
+    /// same id in place, stamping its item revision. An incoming unknown creation time (0) keeps
+    /// the existing item's non-zero time.
     pub fn insert_at(&mut self, index: usize, item: InboxItem) {
         sync_steer_files(&item);
         let _ = self.touch_item(&item.id);
         match self.items.iter_mut().find(|i| i.id == item.id) {
-            Some(slot) => *slot = item,
+            Some(slot) => {
+                let created = if item.created == 0 { slot.created } else { item.created };
+                *slot = item;
+                slot.created = created;
+            }
             None => self.items.insert(index.min(self.items.len()), item),
         }
     }
@@ -537,13 +581,25 @@ impl Inbox {
     }
 
     pub fn set_delivery(&mut self, id: &str, delivery: Delivery) -> bool {
+        self.set_delivery_with_created(id, delivery, None)
+    }
+
+    /// Changes `id`'s delivery and, when `created` is given, refreshes its admission time
+    /// (optimistic `i64::MAX` locally, the server's `eventCreated` on an SSE echo).
+    pub fn set_delivery_with_created(&mut self, id: &str, delivery: Delivery, created: Option<i64>) -> bool {
         let Some(at) = self.items.iter().position(|i| i.id == id) else {
             return false;
         };
-        let changed = std::mem::replace(&mut self.items[at].delivery, delivery) != delivery;
-        sync_steer_files(&self.items[at]);
+        let item = &mut self.items[at];
+        let changed = std::mem::replace(&mut item.delivery, delivery) != delivery;
+        let created_changed = created.is_some_and(|c| {
+            let changed = item.created != c;
+            item.created = c;
+            changed
+        });
+        sync_steer_files(item);
         let _ = self.touch_item(id);
-        changed
+        changed || created_changed
     }
 
     /// Reconciles the complete inbox returned by the server unconditionally (when no newer local
@@ -565,9 +621,15 @@ impl Inbox {
         self.last_list_since = since;
         self.synced = true;
         if self.compaction_rev <= since {
-            let next_comp = rows.iter().find(|i| i["type"] == "compaction").map(|i| s(&i["id"]));
+            let row = rows.iter().find(|i| i["type"] == "compaction");
+            let next_comp = row.map(|i| s(&i["id"]));
+            let next_created = row.and_then(|i| i["time"]["created"].as_i64()).unwrap_or(0);
             if next_comp != self.compaction {
                 self.compaction = next_comp;
+                self.compaction_created = next_created;
+                self.compaction_rev = since;
+            } else if self.compaction.is_some() && self.compaction_created == 0 && next_created != 0 {
+                self.compaction_created = next_created;
                 self.compaction_rev = since;
             }
         }
@@ -639,8 +701,23 @@ impl Inbox {
         };
         let moved = compaction != self.compaction;
         if moved {
+            let prev_created = self.compaction_created;
+            let incoming = d["eventCreated"].as_i64().or_else(|| d["created"].as_i64()).unwrap_or(0);
+            self.compaction_created = if compaction.is_some() {
+                if incoming == 0 && self.compaction == compaction { prev_created } else { incoming }
+            } else {
+                0
+            };
             self.compaction = compaction;
             self.compaction_rev = self.bump_revision();
+        } else if ty == "session.inbox.enqueued"
+            && d["item"]["type"] == "compaction"
+            && self.compaction.is_some()
+            && self.compaction_created == 0
+        {
+            if let Some(created) = d["eventCreated"].as_i64().or_else(|| d["created"].as_i64()).filter(|c| *c > 0) {
+                self.compaction_created = created;
+            }
         }
         let notices = self.notices.clone();
         match ty {
@@ -681,7 +758,13 @@ impl Inbox {
                 }
                 None => false,
             },
-            "session.inbox.delivery.changed" => Delivery::parse(&d["delivery"]).is_some_and(|to| self.set_delivery(id, to)),
+            "session.inbox.delivery.changed" => Delivery::parse(&d["delivery"]).is_some_and(|to| {
+                let created = (to == Delivery::Steer)
+                    .then(|| d["eventCreated"].as_i64().or_else(|| d["created"].as_i64()))
+                    .flatten()
+                    .filter(|c| *c > 0);
+                self.set_delivery_with_created(id, to, created)
+            }),
             "session.inbox.cancelled" => self.remove(id).is_some(),
             "session.inbox.delivered" => {
                 forget_inbox_payload(id);

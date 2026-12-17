@@ -361,6 +361,7 @@ impl ReconcileStamp {
             normalized.inboxes = cur.inboxes;
             normalized.pending = cur.pending;
             normalized.requests = cur.requests;
+            normalized.stops = cur.stops;
             normalized.parked_stamp = cur.parked_stamp;
             normalized.flags = (normalized.flags & !super::FLAG_ACTIVE_SYNC)
                 | (cur.flags & super::FLAG_ACTIVE_SYNC);
@@ -392,9 +393,9 @@ impl ReconcileStamp {
                 || !Tracked::untracked(&app.pending).is_empty()
                 || !Tracked::untracked(&app.requests).is_empty()
                 || Tracked::untracked(&app.inboxes)
-                    .values()
-                    .any(super::super::comes_back::inbox_has_work)
-                || app.checkout.has_parked_active_work()
+                    .keys()
+                    .any(|sid| crate::session::meta::status::inbox_active_for_untracked(app, sid))
+                || app.checkout.has_parked_active_work(app)
                 || st.sessions.values().any(|att| {
                     matches!(att.attach.state, AttachState::Blocked { reason: BlockReason::Replaced })
                 }))

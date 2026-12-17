@@ -247,15 +247,19 @@ pub(super) fn session_root_on(app: &App, server_key: &ServerKey, sid: &str) -> S
 /// Whether `sid` on a parked (non-active) `server_key` currently has active execution, queued
 /// steering/compaction work, pending permissions/questions, or in-flight requests.
 pub(in super::super) fn parked_session_busy(app: &App, server_key: &ServerKey, sid: &str) -> bool {
-    if Tracked::untracked(&app.queue.starts).has(sid) {
-        return true;
-    }
+    if Tracked::untracked(&app.queue.starts).has(sid) { return true; }
+    let last_idle = crate::servers::runtime::with_parked_session_data(app, server_key, |sessions, _| {
+        sessions.iter().find(|s| s.id == sid).and_then(|s| s.idle.get())
+    }).flatten();
     crate::servers::runtime::with_parked_browser_rpc_data(
         app,
         server_key,
         |_, running, inboxes, pending, requests| {
-            running.contains(sid)
-                || inboxes.get(sid).is_some_and(comes_back::inbox_has_work)
+            let running_here = running.contains(sid);
+            running_here
+                || inboxes
+                    .get(sid)
+                    .is_some_and(|inbox| comes_back::inbox_has_work(inbox, running_here, false, last_idle))
                 || pending.iter().any(|p| p.session() == sid)
                 || requests.iter().any(|(s, _)| s == sid)
         },
@@ -349,8 +353,8 @@ pub(super) fn reconcile_sessions(app: &mut App, now: Instant) -> bool {
                 && Tracked::untracked(&app.running).is_empty()
                 && Tracked::untracked(&app.pending).is_empty()
                 && Tracked::untracked(&app.requests).is_empty()
-                && !Tracked::untracked(&app.inboxes).values().any(comes_back::inbox_has_work)
-                && !app.checkout.has_parked_active_work()
+                && !Tracked::untracked(&app.inboxes).keys().any(|sid| crate::session::meta::status::inbox_active_for_untracked(app, sid))
+                && !app.checkout.has_parked_active_work(app)
                 && !st.sessions.values().any(|att| matches!(att.attach.state, AttachState::Blocked { reason: BlockReason::Replaced })))
     });
     if defer_route {
@@ -415,7 +419,7 @@ pub(super) fn reconcile_sessions(app: &mut App, now: Instant) -> bool {
         return changed;
     }
     let parked_unchanged = prev_stamp.is_some_and(|p| p.parked_unchanged(&cur_stamp));
-    let parked_idle = no_parked || (parked_unchanged && !app.checkout.has_parked_active_work());
+    let parked_idle = no_parked || (parked_unchanged && !app.checkout.has_parked_active_work(app));
     let sparse_text_only = active_idle && parked_idle && {
         let tabs = Tracked::untracked(&app.tabs);
         let st = app.kernel.slots.untracked(&BROWSER_RPC);

@@ -266,7 +266,7 @@ pub(super) fn run_queue_op(host: &mut dyn QueueHost, session: &str, attempt: Att
         match &operation {
             Operation::Steer { id } if host.hold_queue_replies() => {
                 let rev = host.inboxes_mut().get_mut(session).and_then(|inbox| {
-                    inbox.set_delivery(id, Delivery::Steer);
+                    inbox.set_delivery_with_created(id, Delivery::Steer, Some(i64::MAX));
                     inbox.item_revision(id)
                 });
                 if let (Some(rev), Some(q)) = (rev, host.queue_ops_mut().get_mut(session)) {
@@ -302,7 +302,7 @@ pub(super) fn run_queue_op(host: &mut dyn QueueHost, session: &str, attempt: Att
     match &operation {
         Operation::Steer { id } => {
             let rev = host.inboxes_mut().get_mut(session).and_then(|inbox| {
-                inbox.set_delivery(id, Delivery::Steer);
+                inbox.set_delivery_with_created(id, Delivery::Steer, Some(i64::MAX));
                 inbox.item_revision(id)
             });
             if let (Some(rev), Some(q)) = (rev, host.queue_ops_mut().get_mut(session)) {
@@ -579,6 +579,7 @@ fn optimistic_steer_edit(host: &mut dyn QueueHost, session: &str, e: &EditOp, re
             text: e.text.clone(),
             delivery: Delivery::Steer,
             files: e.prompt.files.clone(),
+            created: i64::MAX,
         });
         inbox.item_revision(id)
     };
