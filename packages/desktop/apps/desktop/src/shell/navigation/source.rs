@@ -281,7 +281,7 @@ fn collect_server<'a>(
     let starts = rune::Tracked::untracked(&s.queue.starts);
     for (iid, inbox) in snap.inboxes {
         let active = if snap.is_active {
-            s.inbox_active_for(iid)
+            crate::session::meta::status::inbox_active_for_untracked(s, iid)
         } else {
             let last_idle = snap
                 .sessions
