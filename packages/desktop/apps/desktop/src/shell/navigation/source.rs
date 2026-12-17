@@ -278,7 +278,7 @@ fn collect_server<'a>(
             *running_by_parent.entry(p).or_default() += 1;
         }
     }
-    let starts = rune::Tracked::untracked(&s.queue.starts);
+    let queue_starts = rune::Tracked::untracked(&s.queue.starts);
     for (iid, inbox) in snap.inboxes {
         let active = if snap.is_active {
             crate::session::meta::status::inbox_active_for_untracked(s, iid)
@@ -292,7 +292,7 @@ fn collect_server<'a>(
             opencode_kit::model::inbox_active_for(
                 Some(inbox),
                 snap.running.contains(iid),
-                starts.has(iid),
+                queue_starts.has(iid),
                 false,
                 last_idle,
             )
