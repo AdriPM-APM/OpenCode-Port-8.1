@@ -624,7 +624,12 @@ pub fn mcp_call(app: &mut App, call: McpCall, session: &str, directory: &str, tx
     dormant::note_in_use(app, &app.plugins.list[i].manifest.id);
     let Some(script) = app.plugins.list[i].adopted_script() else { return Some(call) };
     let Some(Ok(wrap)) = script.with_ctx(tool_wrapper) else {
-        call.respond(McpResult::error("The plugin isn't running"));
+        let fatal = script.with_session(|session| session.is_fatal()).unwrap_or(false);
+        call.respond(McpResult::error(if fatal {
+            "The plugin stopped after a fatal error; reload it to use its tools again"
+        } else {
+            "The plugin isn't running"
+        }));
         return None;
     };
     let input = json_to_data(&call.arguments);
