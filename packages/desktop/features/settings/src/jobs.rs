@@ -18,7 +18,8 @@ use crate::pages::project::Field as ProjectField;
 use crate::pages::project_extensions::{Lsp, SkillPairs, configured_lsps_entries};
 use crate::pages::roles::{Snapshot as AgentModelsSnapshot, parse_global_agent_models_bytes};
 use crate::pages::secrets;
-use crate::pages::servers::{parse_global_shell_bytes, parse_shells_bytes};
+use crate::pages::servers::compaction::Buffer;
+use crate::pages::servers::{parse_global_preferences_bytes, parse_shells_bytes};
 use crate::pages::worktrees::{self, Inspection, Skip, Target};
 
 /// Background server request dispatched by [`SettingsHost::spawn_job`].
@@ -98,13 +99,18 @@ pub enum SettingsRequest {
         credential: String,
         label: String,
     },
-    LoadServerShells {
+    LoadServerPreferences {
         key: ServerKey,
     },
     SetServerShell {
         key: ServerKey,
         value: String,
         previous: String,
+    },
+    SetServerCompaction {
+        key: ServerKey,
+        value: Buffer,
+        previous: Buffer,
     },
     LoadGoUsage {
         key: ServerKey,
@@ -235,14 +241,20 @@ pub enum SettingsReply {
         description: String,
         result: Result<(), String>,
     },
-    ServerShellsLoaded {
+    ServerPreferencesLoaded {
         key: ServerKey,
         list: Option<Vec<(String, String, bool)>>,
         current: Option<String>,
+        compaction: Option<Buffer>,
     },
     ServerShellSaved {
         key: ServerKey,
         previous: String,
+        failed: Option<WireError>,
+    },
+    ServerCompactionSaved {
+        key: ServerKey,
+        previous: Buffer,
         failed: Option<WireError>,
     },
     GoUsageLoaded {
@@ -433,15 +445,20 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
         SettingsRequest::RenameAccount { server, credential, label } => {
             account_write(server, srv.credential_rename(&credential, &label), String::new(), String::new())
         }
-        SettingsRequest::LoadServerShells { key } => {
+        SettingsRequest::LoadServerPreferences { key } => {
             let list = srv.get_json_with("/api/config/shell", parse_shells_bytes).ok().flatten();
-            let current = srv.get_json_with("/api/config", parse_global_shell_bytes).ok().flatten();
-            SettingsReply::ServerShellsLoaded { key, list, current }
+            let (current, compaction) = srv.get_json_with("/api/config", parse_global_preferences_bytes).ok().flatten().unzip();
+            SettingsReply::ServerPreferencesLoaded { key, list, current, compaction }
         }
         SettingsRequest::SetServerShell { key, value, previous } => {
             let body = json!({ "shell": if value.is_empty() { Value::Null } else { Value::String(value) } });
             let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
             SettingsReply::ServerShellSaved { key, previous, failed }
+        }
+        SettingsRequest::SetServerCompaction { key, value, previous } => {
+            let body = json!({ "compaction": { "buffer": value.wire() } });
+            let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
+            SettingsReply::ServerCompactionSaved { key, previous, failed }
         }
         SettingsRequest::LoadGoUsage { key, active_dir, generation } => {
             let path = format!("/api/experimental/usage/limits{}", location_query(active_dir.as_deref()));
@@ -636,9 +653,13 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
             }
             host.sync_catalogs(None);
         }
-        SettingsReply::ServerShellsLoaded { key, list, current } => {
+        SettingsReply::ServerPreferencesLoaded { key, list, current, compaction } => {
             tx.instant();
-            let st = host.settings_pages_mut().servers.shells.entry(key).or_default();
+            let servers = &mut host.settings_pages_mut().servers;
+            if let Some(compaction) = compaction {
+                servers.compaction.insert(key.clone(), compaction);
+            }
+            let st = servers.shells.entry(key).or_default();
             if let Some(list) = list {
                 st.list = list;
             }
@@ -653,6 +674,13 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
                 host.toast_failed_wire(t!("common.requestFailed").into(), &e);
             } else {
                 host.on_server_shell_changed(&key);
+            }
+        }
+        SettingsReply::ServerCompactionSaved { key, previous, failed } => {
+            if let Some(e) = failed {
+                tx.instant();
+                host.settings_pages_mut().servers.compaction.insert(key, previous);
+                host.toast_failed_wire(t!("common.requestFailed").into(), &e);
             }
         }
         SettingsReply::GoUsageLoaded { key, generation, go } => {
