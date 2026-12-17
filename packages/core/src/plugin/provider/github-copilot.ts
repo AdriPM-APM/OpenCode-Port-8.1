@@ -20,7 +20,7 @@ import { ProviderRefresh } from "./refresh.js"
 import type { PluginInternal } from "../internal.js"
 
 const clientID = "Ov23li8tweQw6odWQebz"
-const apiVersion = "2026-08-01"
+const apiVersion = CopilotModels.apiVersion
 const userApiVersion = "2025-04-01"
 const pollingSafetyMargin = 3000
 const methodID = Integration.MethodID.make("device")
@@ -324,7 +324,11 @@ export const GithubCopilotPlugin = define({
       // Without the live model list, the models.dev package says which Copilot API serves
       // each model: Anthropic means Messages, OpenAI means Responses, and anything else
       // falls back to the model ID.
-      for (const id of item.models.keys()) {
+      for (const [id, info] of item.models) {
+        if (info.type === "decision") {
+          evt.models.remove(item.provider.id, id)
+          continue
+        }
         evt.models.update(item.provider.id, id, (model) => {
           const route = CopilotModels.routeFor(
             model.modelID ?? model.id,
@@ -404,7 +408,7 @@ export const GithubCopilotPlugin = define({
           Effect.option,
         )
       const now = yield* Clock.currentTimeMillis
-      if (Option.isSome(picked) && loaded.models.has(picked.value.selected_model.id))
+      if (Option.isSome(picked) && loaded.models.chat.has(picked.value.selected_model.id))
         return {
           model: picked.value.selected_model.id,
           account: loaded.token,
@@ -423,7 +427,7 @@ export const GithubCopilotPlugin = define({
               : `Copilot Auto could not select tier '${tier}'`,
           ),
         )
-      const models = Array.from(loaded.models.values())
+      const models = Array.from(loaded.models.chat.values())
       const fallback =
         models.find((model) => model.is_chat_fallback) ?? models.find((model) => model.billing?.auto_discount)
       // An Auto-only model needs the session token from the router, not a direct request.
@@ -479,7 +483,7 @@ export const GithubCopilotPlugin = define({
             .get({ agentID: Agent.ID.make("title") })
             .pipe(Effect.orElseSucceed(() => undefined))
           if (agent?.data.model) return
-          const model = utilityTitleModels.find((id) => loaded.models?.has(id))
+          const model = utilityTitleModels.find((id) => loaded.models?.chat.has(id))
           if (!model) return
           evt.result = yield* utilityTitle(
             { baseURL: loaded.baseURL, token: loaded.token, model, app: ctx.app, fetch: outbound },
