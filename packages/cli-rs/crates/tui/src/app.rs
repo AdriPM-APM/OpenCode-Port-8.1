@@ -499,6 +499,9 @@ impl Drop for Tui {
     /// An open dialog holds the dialog stack, which holds the keymap and with it every plugin's commands, so the TUI
     /// frees them as it ends.
     fn drop(&mut self) {
+        if let Some(activity) = self.frame.activity_if_init() {
+            let _ = activity.clear();
+        }
         self.dialogs.release();
     }
 }
@@ -754,6 +757,14 @@ pub fn run_on(app: App, launch: Launch, started: impl FnOnce(&Rc<Tui>) -> opentu
     started(&tui)?;
     crate::prompt::editor_context::start(&tui, crate::prompt::editor_context::Source::from_env());
     let result = app.run();
+    // Delete any Living 3×3 Kitty images still tracked; after host termination the session is closed, so flush
+    // remaining `d=I` commands straight to stdout once the local terminal returns.
+    if let Some(activity) = tui.frame.activity_if_init()
+        && !activity.clear()
+        && !tui.app.is_headless()
+    {
+        crate::features::epilogue::write_raw(&activity.take_deletions());
+    }
     // Print as soon as the terminal returns: a second Ctrl+C can interrupt teardown.
     if let Some(text) = crate::features::epilogue::text(&tui).filter(|_| result.is_ok()) {
         crate::features::epilogue::print(&text);
@@ -986,8 +997,13 @@ fn install_theme(tui: &Rc<Tui>) {
         tui.theme_changed();
     }));
     tui.app.on_palette(bind!(tui, |tui, _, palette| {
+        let before = tui.painted.get();
         tui.theme.borrow_mut().palette(TerminalColors::from_palette(palette));
         tui.theme_changed();
+        // A custom transparent theme resolves to the same Theme struct even when OSC 11 changed; refresh contrast.
+        if before.background.base.a < u8::MAX && tui.painted.get() == before {
+            tui.restyle_route();
+        }
     }));
     let pending = tui.keymap.keymap().on_pending_sequence(bind!(tui, |tui, sequence| {
         if sequence.is_empty() && tui.restyle.take() {

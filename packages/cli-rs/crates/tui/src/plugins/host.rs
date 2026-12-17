@@ -773,6 +773,9 @@ pub struct Reads {
     server: RefCell<(Option<Location>, Vec<PluginInfo>)>,
     /// What the last change batch changed, for the plugins.
     batch: RefCell<abi::Changed>,
+    /// The session whose transcript the reader scrolled up from its last row, where Quiet's live line is: the one
+    /// session view there is.
+    away: RefCell<Option<SessionID>>,
     pub(super) panel: RefCell<Option<super::panel::Live>>,
     /// The plugin dialog surface on screen, which one of the same key changes in place.
     pub(super) surface: RefCell<Option<Rc<super::panel::Body>>>,
@@ -1100,6 +1103,32 @@ impl abi::Read for Reader<'_> {
             let color = theme.decrease(&theme.background.raised.base, 1);
             return Some(Value::from(format!("#{:02x}{:02x}{:02x}{:02x}", color.r, color.g, color.b, color.a)));
         }
+        // Quiet, whose live line counts the background work the footer then leaves out; a constant for the same scan.
+        // Only the built-in footer gets it.
+        const QUIET: &str = super::prompt_footer::QUIET;
+        if name == QUIET {
+            if self.built_in != Some(super::prompt_footer::ID) {
+                return None;
+            }
+            return Some(Value::Bool(crate::routes::session::grouping::quiet(&self.tui.settings.info())));
+        }
+        // Whether the reader scrolled a session's transcript up from Quiet's live line, `session.away.<id>`, where the
+        // footer shows its pill again. Only the built-in footer gets it.
+        if let Some(id) = name.strip_prefix(super::prompt_footer::AWAY) {
+            if self.built_in != Some(super::prompt_footer::ID) {
+                return None;
+            }
+            return Some(Value::Bool(self.tui.reads.away.borrow().as_ref().is_some_and(|away| away.as_str() == id)));
+        }
+        // A session's background work, `session.busy.<id>` as `[agents, scripts, shells]`, counted as Quiet's live line
+        // counts it. Only the built-in footer gets it.
+        if let Some(id) = name.strip_prefix(super::sidebar_context::BUSY) {
+            if self.built_in != Some(super::prompt_footer::ID) {
+                return None;
+            }
+            let busy = self.session(id, crate::subagents::Busy::read);
+            return Some(Value::from(vec![busy.agents, busy.scripts, busy.shells]));
+        }
         // How the footer draws its context ring, resolved to what this terminal can show; a constant for the same scan.
         const CONTEXT_RING: &str = "session.context_ring";
         if name == CONTEXT_RING {
@@ -1239,6 +1268,17 @@ pub(super) fn fallback_shown(tui: &Tui) -> bool {
 /// session tabs, once the current event is handled.
 pub fn local_changed(tui: &Tui) {
     tui.reads.changed(tui);
+}
+
+/// Records whether the reader scrolled `session`'s transcript up from its last row, where Quiet's live line is. The
+/// prompt footer reads it as it draws; no other plugin hears of it.
+pub fn scrolled_away(tui: &Tui, session: &SessionID, away: bool) {
+    let mut current = tui.reads.away.borrow_mut();
+    if away {
+        *current = Some(session.clone());
+    } else if current.as_ref() == Some(session) {
+        *current = None;
+    }
 }
 
 fn status(status: opencode_store::SessionStatus) -> abi::SessionStatus {

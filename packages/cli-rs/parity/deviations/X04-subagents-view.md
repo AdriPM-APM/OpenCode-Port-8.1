@@ -19,9 +19,13 @@
   over the dimmed session, laid out as `Select` is, with the tabs `Subagents  Shell  Scripts  Terminals` (Scripts
   while the session runs one, Terminals while the server offers them) (`crates/tui/src/subagents/popup.rs`).
   `←`/`→` and `Tab`/`Shift+Tab` switch tabs on every tab, wrapping. Bare `↓` always opens Subagents; the pill and
-  `<leader>down` open their own tab. Subagents lists the whole family as one tree (`subagents/tree.rs`): what works or
-  asks first, `space` folds a branch, typing filters, `ctrl+f` lists the failed rows and `ctrl+a` every row (the same
-  key again goes back). `ctrl+d` arms the selected row and says what else works below it; a second `ctrl+d` stops it
+  `<leader>down` open their own tab. The `Subagents` tab counts every agent working below the root (`Subagents 31`).
+  Subagents lists the whole family as one indented tree (`subagents/tree.rs`, no fold triangles or badge spinners; Code
+  Mode script children appear as plain rows under their parent rather than grouped under `</> Script`): what works or
+  asks first, each row keeps its own clock or state, `space` folds a branch (whose badge counts the agents it hides,
+  `N agents`, and the footer switches to `space expand`), the model and variant show whenever the title still keeps up
+  to 24 cells beside them, typing filters, `ctrl+f` lists the failed rows and `ctrl+a` every row (the same key again
+  goes back). `ctrl+d` arms the selected row and says what else works below it; a second `ctrl+d` stops it
   and everything below, deepest first. A shell is killed and a script cancelled on the first `ctrl+d`. `esc` clears a
   filter, then closes. The footer band reads `key label`: `ctrl+f failed  ctrl+a all` on the left, the selected row's
   `space fold  ctrl+d stop` on the right. A short list keeps room for six rows on a terminal of 20 rows or more. The
@@ -36,8 +40,16 @@
 - **Keys.** The popup and the child strip use fixed keys: `ctrl+d`, `space`, `←`/`→` and `Tab`/`Shift+Tab`. The native
   client no longer reads the shared keymap's `composer.subagent.*`, `composer.shell.*`, `composer.script.*` and
   `composer.terminal.*` keybind names, so rebinding them changes nothing.
-- **The footer.** One pill for the most pressing work and no key: `⠖ 3 working` while subagents work, else
-  `⠖ 2 scripts`, else `⠖ 1 shell` (`plugins/prompt_footer.rs`). A click opens the popup on its tab. Its spinner and
+- **The footer.** One pill for the most pressing work and no key, counting every agent working below the session at
+  any depth via `agents_below` / `working_below` (including unloaded subagents counted once through their jobs, while
+  the session route discovers each working direct child's children once): `⠖ 3 agents` while subagents work (in all
+  modes, matching Quiet's live line and the `Subagents` tab), else `⠖ 2 scripts`, else `⠖ 1 shell`
+  (`plugins/prompt_footer.rs`). Because `GET /api/session/active` returns only bare `SessionID`s without `parentID`
+  across all roots, `discover_working` intentionally avoids crawling settled historical children or unknown active
+  sessions on unrelated roots; on a cold attach with `subagent_join=false` and depth ≥ 3 where every intermediate
+  ancestor (`A`, `B`) already settled while a deeper descendant (`C`) still runs without a loaded job under the root,
+  `C` is not counted until an ancestor is synced (note `subagent_join=true` is now the default in local/dev per
+  `#71501`). A click opens the popup on its tab. Its spinner and
   the popup's turn through `SPINNER_FRAMES_LOW`, the usual ten steps one dot row lower, so the glyph sits on the line
   of the text beside it (`crates/ui/src/motion/spinner.rs`).
 - **Asks.** The permission and form docks show the requests of the viewed session and of every session below it, at
